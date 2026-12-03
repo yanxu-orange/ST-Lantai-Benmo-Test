@@ -2,6 +2,7 @@ import { createLatestSettingsWrite } from './latest-settings-write.js';
 import { assertRecallSettings,recallChannels } from '../shared/settings/model.js';
 import {sameTarget} from '../domain/memory/repository.js';
 import {normalizeCleaningRule,BUILTIN_SUMMARY_CLEANING_SHORTCUTS} from '../domain/summary/cleaning.js';
+import {vectorFailureMessage} from './vector-failure-message.js';
 
 const copy=value=>structuredClone(value);
 const editableFields=['recentFloorCount','maxCount','maxTokens','memoryDepth','anniversaryPoolLimit','candidateCounts','injectionPrompt'];
@@ -48,7 +49,7 @@ export function createRecallController({repository,settings,runtime,onBack=()=>{
   async function refreshIndex(){
     if(disposed||!visible||state.route!=='settings'||!runtime.vectorIndexState)return false;
     const target=repository.captureTarget(),serial=ticket,request=++indexTicket;
-    try{const value=await runtime.vectorIndexState();if(!current(target,serial)||request!==indexTicket||state.route!=='settings'||!visible)return false;state.index=value;notify();return true;}
+    try{const value=await runtime.vectorIndexState();if(!current(target,serial)||request!==indexTicket||state.route!=='settings'||!visible)return false;state.index=value;if(['processing','ready','paused'].includes(value?.maintenanceStatus))state.indexError='';notify();return true;}
     catch{if(current(target,serial)&&request===indexTicket){state.index=null;notify();}return false;}
   }
   async function prepareIndex(){
@@ -56,7 +57,7 @@ export function createRecallController({repository,settings,runtime,onBack=()=>{
     cancelPreview();state.preview=null;state.testStatus='stale';state.indexBusy=true;state.indexError='';const target=repository.captureTarget(),serial=ticket;notify();
     const mode=state.index?.maintenanceStatus==='paused'?'resume':state.index?.maintenanceStatus==='failed'?'retry':'all';
     try{await runtime.prepareVectorIndex({mode});if(current(target,serial)&&visible){state.indexError='';return true;}return false;}
-    catch(error){if(current(target,serial)&&visible)state.indexError=error?.code==='cancelled'?'':error?.code==='stale'?'资料或配置已变化，未完成部分保留。':error?.code==='timeout'?'处理超时，已完成部分保留。':error?.code==='storage'?'向量缓存未能读取或保存，请稍后重试。':error?.code==='authentication'?'接口认证未通过，请检查密钥和权限。':error?.code==='endpoint'?'接口或模型未找到，请检查地址和模型。':error?.code==='rate_limit'?'接口请求过于频繁，请稍后重试。':'记忆尚未处理完成，请检查向量连接。';return false;}
+    catch(error){if(current(target,serial)&&visible)state.indexError=vectorFailureMessage(error?.code);return false;}
     finally{if(current(target,serial)){state.indexBusy=false;notify();void refreshIndex();}}
   }
   async function read() {

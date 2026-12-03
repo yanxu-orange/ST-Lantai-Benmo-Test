@@ -19,9 +19,9 @@ export function createTaskApiSettingsSession({repository, operations, onExit = (
   const snapshot = () => copy(state);
   const notify = () => { for (const listener of listeners) { try { listener(snapshot()); } catch { /* View isolation. */ } } };
   const editable = () => !closed && !busy && !!state.draft && !['loading','unconfirmed'].includes(state.status);
-  function invalidate(group) {
+  function invalidate(group, keepModels = false) {
     for (const [key, controller] of pending) if (!group || key === group) { controller.abort(); pending.delete(key); }
-    if (group) { delete state.models[group]; delete state.operations[group]; }
+    if (group) { if (!keepModels) delete state.models[group]; delete state.operations[group]; }
     else { state.models = {}; state.operations = {}; }
   }
   function failure(error) {
@@ -62,6 +62,8 @@ export function createTaskApiSettingsSession({repository, operations, onExit = (
     },
     selectModel(group,model) {
       if (!editable() || state.draft[group]?.source !== 'plugin' || typeof model !== 'string') return false;
+      if (state.draft[group].modelSource === 'task' && state.draft[group].model === model) return true;
+      if (state.operations[group]?.kind === 'test') invalidate(group, true);
       state.draft[group].model = model;state.draft[group].modelSource='task'; state.status = 'ready'; state.error = null; state.message = ''; notify(); return true;
     },
     async fetchModels(group) {
@@ -70,16 +72,56 @@ export function createTaskApiSettingsSession({repository, operations, onExit = (
       if (route?.source !== 'plugin' || !preset) return false;
       const controller = new AbortController(); pending.set(group,controller);
       const current = () => { try { return !closed && !controller.signal.aborted && pending.get(group) === controller && repository.captureAi().epoch === baseline.epoch; } catch { return false; } };
-      state.operations[group] = {status:'loading', message:'正在获取模型…'}; notify();
+      state.operations[group] = {kind:'fetch',status:'loading', message:'正在获取模型…'}; notify();
       try {
         const models = await operations.fetchModels({source:'plugin',endpoint:preset.endpoint,credentialId:preset.id,
           resolveCredential:() => repository.resolvePresetCredential({presetId:preset.id,expectedEpoch:baseline.epoch}),signal:controller.signal,isCurrent:current,capability:capability(group),...(preset.protocol?{protocol:preset.protocol}:{})});
         if (!current()) return false;
-        state.models[group] = models; state.operations[group] = {status:'success',message:models.length ? '已获取可用模型。' : '接口未返回可用模型。'}; return true;
+        state.models[group] = models; state.operations[group] = {kind:'fetch',status:'success',message:models.length ? '已获取可用模型。' : '接口未返回可用模型。'}; return true;
       } catch (error) {
         if (pending.get(group) !== controller || closed) return false;
         const safe={authentication:'接口认证未通过，请检查密钥和访问权限。',endpoint:'接口或模型未找到，请检查地址和模型。',rate_limit:'请求过于频繁，请稍后重试。',invalid_result:'模型目录返回内容未通过校验。',cors_network:'网络连接失败，请检查地址、网络或浏览器跨域限制。',timeout:'专用接口等待超时，请稍后重试。'};
-        state.operations[group] = {status:'error',message:safe[error?.code]??(['SETTINGS_CONFLICT','stale'].includes(error?.code) ? '配置已变化，请重新读取。' : '获取模型失败，请检查该方案的地址和密钥。')}; return false;
+        state.operations[group] = {kind:'fetch',status:'error',message:safe[error?.code]??(['SETTINGS_CONFLICT','stale'].includes(error?.code) ? '配置已变化，请重新读取。' : '获取模型失败，请检查该方案的地址和密钥。')}; return false;
+      } finally { if (pending.get(group) === controller) { pending.delete(group); if (!closed) notify(); } }
+    },
+    async test(group) {
+      if (!editable() || !Object.hasOwn(state.draft,group) || pending.has(group)) return false;
+      const route = state.draft[group], preset = state.presets.find(item => item.id === route?.presetId);
+      const model = (route?.model || (route?.modelSource !== 'task' ? preset?.model : '') || '').trim();
+      const fail = message => { state.operations[group] = {kind:'test',status:'error',message}; notify(); return false; };
+      if (!route || !['plugin','sillytavern'].includes(route.source)) return fail('请先选择测试使用的方案。');
+      if (route.source === 'plugin' && !preset) return fail('所选方案已不存在，请重新选择。');
+      if (route.source === 'plugin' && !model) return fail('请先填写或选择模型。');
+      if (!operations?.test) return fail('当前宿主不支持模型测试，请重新加载兰台后重试。');
+      const controller = new AbortController(); pending.set(group,controller);
+      const current = () => { try { return !closed && !controller.signal.aborted && pending.get(group) === controller && repository.captureAi().epoch === baseline.epoch; } catch { return false; } };
+      state.operations[group] = {kind:'test',status:'loading',message:'正在测试…'}; notify();
+      try {
+        const result = await operations.test({source:route.source,model,capability:capability(group),
+          ...(preset ? {endpoint:preset.endpoint,credentialId:preset.id,resolveCredential:() => repository.resolvePresetCredential({presetId:preset.id,expectedEpoch:baseline.epoch}),...(preset.protocol?{protocol:preset.protocol}:{})} : {}),
+          signal:controller.signal,isCurrent:current});
+        if (!current()) return false;
+        if (result !== true) throw {code:'invalid_result'};
+        state.operations[group] = {kind:'test',status:'success',message:'测试成功，模型已正常返回结果。'}; return true;
+      } catch (error) {
+        if (pending.get(group) !== controller || closed) return false;
+        const safe = {
+          configuration:'配置不完整，请检查 API 地址、密钥和模型。',
+          authentication:'密钥认证失败，请检查密钥和访问权限。',
+          endpoint:'接口或模型未找到，请检查 API 地址和模型。',
+          rate_limit:'请求过于频繁或额度受限，请检查额度后稍后重试。',
+          timeout:'模型请求等待超时，请稍后重试。',
+          cors_network:'网络连接失败，请检查地址、网络或浏览器跨域限制。',
+          invalid_result:'接口已返回内容，但结果未通过测试校验，请检查模型是否支持此任务。',
+          unavailable:'当前酒馆接口不可用，请检查酒馆主 API 配置。',
+          http:'接口返回请求错误，请检查服务状态、额度和模型配置。',
+          empty_output:'模型返回了空内容，请检查模型配置后重试。',
+          output_limit:'模型已达到输出上限，未能完成测试。',
+          network:'模型请求失败，请检查服务状态和网络连接。',
+          stale:'配置已变化，本次测试已失效，请重新测试。',
+          SETTINGS_CONFLICT:'配置或密钥已变化，请重新读取后测试。',
+        };
+        state.operations[group] = {kind:'test',status:'error',message:safe[error?.code] ?? '模型测试失败，请检查所选方案、模型及服务状态。'}; return false;
       } finally { if (pending.get(group) === controller) { pending.delete(group); if (!closed) notify(); } }
     },
     async save() {

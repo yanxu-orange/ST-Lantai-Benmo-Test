@@ -276,8 +276,8 @@
   },
   {
     "path": "dist/app/recall-controller.js",
-    "bytes": 16267,
-    "sha256": "bd4e7ffb0db38872246b4a392ad0a557b961cf607b9ee0499c3bfb2c21be4f4e"
+    "bytes": 15909,
+    "sha256": "38c08dbbea06d3170188a890e83e25b1dcd6909e643d23385507693ae03daef7"
   },
   {
     "path": "dist/app/recall-diagnostics-view.js",
@@ -296,8 +296,8 @@
   },
   {
     "path": "dist/app/recall-view.js",
-    "bytes": 34412,
-    "sha256": "a8aaef3719161f114af88e06ab2f7688db97a14b3c1a491f510fa774bf343768"
+    "bytes": 34619,
+    "sha256": "2335f5e8e4b9cf7942f33044ccd26e82e3b77254ede16e328c2ffb16c684819e"
   },
   {
     "path": "dist/app/schedule-settings-view.js",
@@ -666,13 +666,13 @@
   },
   {
     "path": "dist/app/task-api-settings-session.js",
-    "bytes": 7846,
-    "sha256": "c3a50e9699aabca550c6385ebd43d263104614b3752d0943e2a29accf4359010"
+    "bytes": 11677,
+    "sha256": "d38a2eb091ee4810c7ac12334afbb5de325e12271077148b6cf6c829baced214"
   },
   {
     "path": "dist/app/task-api-settings-view.js",
-    "bytes": 9955,
-    "sha256": "d30a966c24175057a492ed17e2e02f7071c6b95b4887ddde930874b2755c363d"
+    "bytes": 10962,
+    "sha256": "0af07a526286babe908c56a0295452abb6bdb74565b9b1fbad156d9732ba134c"
   },
   {
     "path": "dist/app/time-controller.js",
@@ -700,9 +700,14 @@
     "sha256": "20b6328a88abd18610a7dae1f981c80fda64e3fb8ad1374cb0204af4302e00f0"
   },
   {
+    "path": "dist/app/vector-failure-message.js",
+    "bytes": 1357,
+    "sha256": "1b4bb44eb656da6b43db34dbdc72ca880cf2712714314d700b879eacc4ab0c73"
+  },
+  {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "d84c25ee2aaa307d2e158db7f88cda29e61f955bc5f2ca6c886c08f9b46ba22b"
+    "sha256": "a4db41e2e8691c0ae86d94774d5a429607fe383c87e890f564b49e1d78683e86"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -1326,8 +1331,8 @@
   },
   {
     "path": "dist/platform/sillytavern/api-settings-operations.js",
-    "bytes": 6992,
-    "sha256": "83a1d05e0dcbfb966e9fce31e58514b6310149529d50e9092ee8e06e0a6aa496"
+    "bytes": 7421,
+    "sha256": "679a44add4c1473febeefa1d6e03f42ccca6fd8a027f78dddc2e2b989d319cfb"
   },
   {
     "path": "dist/platform/sillytavern/appearance-adapter.js",
@@ -1717,6 +1722,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "6521ac0487baefaade014bdd56edd80106b48ca066fb10a83361ee94cb18845d"
+    "sha256": "a23f01a6794863aa2c826903fe55fa36a84657f4044f5dd64af87d4e71a87cfc"
   }
 ]

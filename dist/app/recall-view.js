@@ -4,6 +4,7 @@ import { surfaceTheme } from './styles/theme.js';
 import {BUILTIN_SUMMARY_CLEANING_SHORTCUTS} from '../domain/summary/cleaning.js';
 import {recallRankingReason} from './recall-ranking-reasons.js';
 import {recallChannels,recallCandidateCounts,DEFAULT_MEMORY_INJECTION_PROMPT} from '../shared/settings/model.js';
+import {vectorFailureMessage} from './vector-failure-message.js';
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,action,extra='',secondary=false)=>`<button type="button" class="ui-button ui-button--${action==='delete-rule'?'danger':secondary?'secondary':'tertiary'}" data-recall-action="${action}" ${extra}>${label}</button>`;
 const icon=(name,label,action)=>`<button type="button" class="ui-icon-button ui-button--tertiary" data-recall-action="${action}" aria-label="${label}"><img class="lt-icon" src="${new URL(`./icons/${name}.svg`,import.meta.url)}" alt=""></button>`;
@@ -49,7 +50,8 @@ export function mountRecallView({container,controller,diagnostics}={}) {
     const index=s.index,phase=s.indexBusy&&!['paused','failed','ready'].includes(index?.maintenanceStatus)?'processing':index?.maintenanceStatus,total=index?.total??0,done=index?.indexed??0;
     const label=!index?'正在读取记忆状态…':phase==='processing'?`正在处理 · ${done}/${total}条`:phase==='paused'?`已暂停 · ${done}/${total}条`:phase==='failed'?`${index.failed||index.missing||total}条记忆未处理成功`:phase==='ready'?`已就绪 · ${done}条`:`有 ${index.missing??total} 条记忆待处理`;
     const action=phase==='processing'?button('暂停处理','cancel-index'):phase==='ready'?'':index?button(phase==='paused'?'继续处理':phase==='failed'?'重试':'处理记忆','prepare-index','',true):'';
-    return `<div class="lt-stack lt-group-start" data-vector-maintenance><div class="lt-meta" role="heading" aria-level="3">向量记忆</div><div class="lt-recall-heading"><p class="lt-status" role="status">${e(label)}</p>${action}</div>${index?.modelChanged?'<p class="lt-status">向量模型已更换，记忆待重新处理。</p>':''}${s.indexError?`<p class="lt-error" role="alert">${e(s.indexError)}</p>`:''}<p class="lt-status">更换向量模型或浏览器后，需要重新生成向量记忆。</p></div>`;
+    const error=s.indexBusy||['processing','paused','ready'].includes(phase)?'':s.indexError||(phase==='failed'?vectorFailureMessage(index.lastError):'');
+    return `<div class="lt-stack lt-group-start" data-vector-maintenance><div class="lt-meta" role="heading" aria-level="3">向量记忆</div><div class="lt-recall-heading"><p class="lt-status" role="status">${e(label)}</p>${action}</div>${index?.modelChanged?'<p class="lt-status">向量模型已更换，记忆待重新处理。</p>':''}${error?`<p class="lt-error" role="alert">${e(error)}</p>`:''}<p class="lt-status">更换向量模型或浏览器后，需要重新生成向量记忆。</p></div>`;
   }
   function channelSettings(s){
     const enabled=recallChannels(s.draft);

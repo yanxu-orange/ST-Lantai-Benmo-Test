@@ -12,6 +12,9 @@ const messages = {
   endpoint: '接口或模型未找到，请检查 API 地址和模型。',
   rate_limit: '请求过于频繁，请稍后再试。',
   network: '请求失败，请检查连接后重试。',
+  http: '接口返回请求错误，请检查服务状态、额度和模型配置。',
+  empty_output: '模型返回了空内容，请检查模型配置后重试。',
+  output_limit: '模型已达到输出上限，未能完成测试。',
   invalid_result: '接口返回内容未通过测试校验。',
   cors_network: '网络连接失败，请检查地址、网络或浏览器跨域限制。',
   timeout: '专用接口等待超时，请稍后重试。',
@@ -46,7 +49,7 @@ export function createApiSettingsOperations({ getContext, fetchImpl = globalThis
         return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
       } catch (error) {
         assertAiCurrent(signal, isCurrent);
-        throw new ApiSettingsOperationError(error instanceof ApiSettingsOperationError ? error.code : ['configuration', 'INVALID_SETTINGS', 'SETTINGS_CONFLICT'].includes(error?.code) ? 'configuration' : ['cors_network','timeout','authentication','endpoint','rate_limit'].includes(error?.code)?error.code:error?.code==='mapping'?'invalid_result':'network');
+        throw new ApiSettingsOperationError(error instanceof ApiSettingsOperationError ? error.code : ['configuration', 'INVALID_SETTINGS', 'SETTINGS_CONFLICT'].includes(error?.code) ? 'configuration' : ['cors_network','timeout','authentication','endpoint','rate_limit'].includes(error?.code)?error.code:['mapping','invalid_json','schema'].includes(error?.code)?'invalid_result':error?.code==='capability'?'configuration':'network');
       }
     },
     async test({ source, endpoint, model, credentialId, resolveCredential, signal, isCurrent, capability = 'text',protocol }) {
@@ -77,7 +80,7 @@ export function createApiSettingsOperations({ getContext, fetchImpl = globalThis
         return true;
       } catch (error) {
         assertAiCurrent(signal, () => isCurrent() === true && (mainEpoch === undefined || captureMain() === mainEpoch));
-        throw new ApiSettingsOperationError(error instanceof ApiSettingsOperationError ? error.code : error instanceof AiProviderError && ['configuration', 'unavailable','cors_network','timeout','authentication','endpoint','rate_limit'].includes(error.code) ? error.code : error?.code==='mapping'?'invalid_result':'network');
+        throw new ApiSettingsOperationError(error instanceof ApiSettingsOperationError ? error.code : error instanceof AiProviderError && ['configuration', 'unavailable','cors_network','timeout','authentication','endpoint','rate_limit','http','empty_output','output_limit'].includes(error.code) ? error.code : ['mapping','invalid_json','schema'].includes(error?.code)?'invalid_result':error?.code==='capability'?'configuration':'network');
       }
     },
   });
