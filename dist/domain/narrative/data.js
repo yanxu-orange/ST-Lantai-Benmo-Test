@@ -114,9 +114,9 @@ export function validateNarrative(value) {
     if (pending.summarySource !== undefined && !['event', 'cumulative'].includes(pending.summarySource)) throw new Error('叙事批次来源无效');
     if (pending.summarySnapshot !== undefined) checkSource(pending.summarySnapshot, value);
     if (pending.sentFloors !== undefined) {
-      if(!Array.isArray(pending.sentFloors))throw new Error('古法楼层无效');
+      if(!Array.isArray(pending.sentFloors))throw new Error('叙事来源楼层无效');
       checkSource(pending.summarySnapshot, value);
-      if (pending.summarySource !== 'cumulative') throw new Error('古法叙事来源不一致');
+      if (!pending.summary || !['event', 'cumulative'].includes(pending.summarySource)) throw new Error('叙事批次来源不一致');
     }
   }
   assertNarrativeContent(value);

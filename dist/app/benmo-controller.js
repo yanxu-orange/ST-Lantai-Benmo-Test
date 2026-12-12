@@ -169,6 +169,7 @@ export function createBenmoController({latestRuntime,trackingRuntime,narrativeRu
       });
     },
     deleteRecord(kind,id){return write(kind,()=>trackingRuntime.deleteRecord(kind,id));},
+    deleteItems(ids){return write('item',()=>trackingRuntime.deleteItems(ids));},
     subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},
     subscribeAvailability(fn){availabilityListeners.add(fn);return()=>availabilityListeners.delete(fn);},
     dispose(){cancelWait?.();disposed=true;sequence++;offLatest();offTracking();offNarrative?.();listeners.clear();availabilityListeners.clear();},

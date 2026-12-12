@@ -36,8 +36,8 @@
   },
   {
     "path": "dist/app/benmo-controller.js",
-    "bytes": 17590,
-    "sha256": "b392c3a4e6b567912a33fc68980db3f1333b9341833fc450f6a117ebce3e7205"
+    "bytes": 17672,
+    "sha256": "78e82df5d15ddd6f4aaf3f8f7aac22b090f08c6d80d4fbefdf6c1a20f9f31e03"
   },
   {
     "path": "dist/app/benmo-view.css",
@@ -46,8 +46,8 @@
   },
   {
     "path": "dist/app/benmo-view.js",
-    "bytes": 111538,
-    "sha256": "f18b223231d9d09951779503c958547e66fcdf3f10b6d46839b2d9780985d775"
+    "bytes": 117171,
+    "sha256": "29973250214a05abc8db39f98d8d56cfc3ee3119233ddf5b637805fe0b541629"
   },
   {
     "path": "dist/app/book-themes/assets/PinyonScript-OFL.txt",
@@ -66,8 +66,8 @@
   },
   {
     "path": "dist/app/book-themes/memory.css",
-    "bytes": 27194,
-    "sha256": "19774cd4094c3cb02db02dc30366b060ddb2ff460fb991173ed92d0b5de777ec"
+    "bytes": 29074,
+    "sha256": "7c6fdf55a6707e63d014f4967e42a1a3728b67b222596a136814d0687f56e34e"
   },
   {
     "path": "dist/app/book-themes/pages.css",
@@ -281,8 +281,8 @@
   },
   {
     "path": "dist/app/recall-diagnostics-view.js",
-    "bytes": 11584,
-    "sha256": "0d1b2137dd735f432b9688ed24d0de18a911fa5255bfb675e53aa7ed67b008b7"
+    "bytes": 14710,
+    "sha256": "f578303bd7c65610b500af414e8eaf216c82a0580c277260adbee7d02eb96f45"
   },
   {
     "path": "dist/app/recall-ranking-reasons.js",
@@ -636,18 +636,18 @@
   },
   {
     "path": "dist/app/summary-settings-controller.js",
-    "bytes": 20315,
-    "sha256": "acafc62664e1aa062d68fe306c0d6720993a30b525aa0a684c9ab9bfb6952d80"
+    "bytes": 28202,
+    "sha256": "9e200c71af752cc1a8dd30e06e3b868e4eb15c8cad2784a1182ae2676e05143d"
   },
   {
     "path": "dist/app/summary-settings-view.js",
-    "bytes": 34874,
-    "sha256": "6947ae10a17723cc89029a7b967e7352c5da61930c9ac8dcffca97116399cfd1"
+    "bytes": 42060,
+    "sha256": "e6f54e548d2d2e2722e56acdd23e068598000cf51f4ef12ff78b7cb87c0312de"
   },
   {
     "path": "dist/app/summary-settings.css",
-    "bytes": 6767,
-    "sha256": "554e0946d5601e5b64d4f32506497030ae5881def6b478ece59ba37f53935258"
+    "bytes": 8841,
+    "sha256": "abb2de5167b7c8241b61ab0c38d99eec3706ed72a035ae13657955026acde316"
   },
   {
     "path": "dist/app/summary-view.css",
@@ -676,18 +676,18 @@
   },
   {
     "path": "dist/app/time-controller.js",
-    "bytes": 31406,
-    "sha256": "95d80b5ae281c937303d6ce9cc6d969f72666659be9406b53b9cf618590a952d"
+    "bytes": 33823,
+    "sha256": "07ec9708849a7949b94d9061324e3dd4023acafa1503f8ac6a0956c63c05b58e"
   },
   {
     "path": "dist/app/time-view.css",
-    "bytes": 11187,
-    "sha256": "18808b05129d6e54f1e31fff1e836eb40033405c8fc6b50491abe63a336480ef"
+    "bytes": 13147,
+    "sha256": "b76208788baedc42e2377b93bb4b9efebaeab8e53fa1246366253b0a648a8482"
   },
   {
     "path": "dist/app/time-view.js",
-    "bytes": 49191,
-    "sha256": "5c8207215f93fa29f25e9b43e93bbb1ae6b5e2010b5c4ef1236f3421ef5d4728"
+    "bytes": 50885,
+    "sha256": "4e2af533841f2bbb9fe9e809ef6be9a2d502d5a5e4e7680a0d5c2c67ef1f86ae"
   },
   {
     "path": "dist/app/tracking-controller.js",
@@ -707,7 +707,7 @@
   {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "a4db41e2e8691c0ae86d94774d5a429607fe383c87e890f564b49e1d78683e86"
+    "sha256": "1a68ad7b978cffcfbb0ac3b45864df51bd7731d06f25c52d41218b99c673df00"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -731,8 +731,8 @@
   },
   {
     "path": "dist/app/world-dynamics-controller.js",
-    "bytes": 25895,
-    "sha256": "ebb06e39b296a0badcd249412068731bf972c0ee160f5a0f7c427d8c771dc373"
+    "bytes": 25896,
+    "sha256": "59cb93f76204ad6b7790d65638d249165c9ca406334de6342b9f0f89dc9fd686"
   },
   {
     "path": "dist/app/world-dynamics-view.js",
@@ -811,13 +811,13 @@
   },
   {
     "path": "dist/domain/memory/diagnostics.js",
-    "bytes": 11640,
-    "sha256": "effccfba57554ee5d52d3fedb8908fb8cea5e1036806ded902e4c3a152887a72"
+    "bytes": 16276,
+    "sha256": "06d0319e26292a8ef9b64861b775b19539ff0b21e09d1bee107ff3a98c408734"
   },
   {
     "path": "dist/domain/memory/event-model.js",
-    "bytes": 5024,
-    "sha256": "140b6a90daa91c72a574e71e7d63b0c7f9e73bd7f073875bd27dab71d30d31c2"
+    "bytes": 5489,
+    "sha256": "701e8ca4274aa6d03482a15ed931b33306da43efe688de46eb7ccadd571d3b84"
   },
   {
     "path": "dist/domain/memory/location-aliases.js",
@@ -826,18 +826,18 @@
   },
   {
     "path": "dist/domain/memory/management-prompt-defaults.js",
-    "bytes": 17235,
-    "sha256": "92dcef2f285aca57773c6d1c7c19c9b572bf27d2c898faad4a244eee5073b8c3"
+    "bytes": 3687,
+    "sha256": "488f911a9b42e97c1d691a4fd84471a4367d0c197df2d98e217129ec350959ea"
   },
   {
     "path": "dist/domain/memory/management-prompts.js",
-    "bytes": 2881,
-    "sha256": "87c88a1bff0060dd65681e592dfa0f2e9be67a894e22db43085d438923a8b89c"
+    "bytes": 3047,
+    "sha256": "b4ceff2bbe0c3a9c90ff0f27538f1d1d2b20a24e0b1e97a9e1f8b35fee777b21"
   },
   {
     "path": "dist/domain/memory/management-service.js",
-    "bytes": 18886,
-    "sha256": "7c3e22b5ca3c179b4c5decc9f23e770f7604f8846ee9d01cc3122151c143f785"
+    "bytes": 19517,
+    "sha256": "ae8ec1d52cdd7fc2ed858902e55543e70eb6a0549054d446989f669d4a8c44c0"
   },
   {
     "path": "dist/domain/memory/management-validation.js",
@@ -846,8 +846,8 @@
   },
   {
     "path": "dist/domain/memory/model.js",
-    "bytes": 10038,
-    "sha256": "c7c49f188cd40f2e2d40e27dfaaa522609acaace8f193bed24e424eac7da2dc1"
+    "bytes": 10172,
+    "sha256": "4b3f7a1a542a9278518c82b901c0438cd21c6c333714407acc5c118a29553402"
   },
   {
     "path": "dist/domain/memory/query.js",
@@ -856,8 +856,8 @@
   },
   {
     "path": "dist/domain/memory/repository.js",
-    "bytes": 67479,
-    "sha256": "ab9da49ce8e1815681ad94f443a24c4b6a6fbd336bf599b43d3079abea214925"
+    "bytes": 69043,
+    "sha256": "e1063a50e956c16cfb8f7be87ea078bc3e2e31fb27f4a4770e01689c186d1842"
   },
   {
     "path": "dist/domain/memory/results-persistence.js",
@@ -876,8 +876,8 @@
   },
   {
     "path": "dist/domain/narrative/data.js",
-    "bytes": 28473,
-    "sha256": "23bd8b33d5329a303ca84017d9c79a2cf344002a20d3ba3ac181cc900f988e70"
+    "bytes": 28517,
+    "sha256": "ef2fe9b4d08590d2b57fb3fc77d3cf9173b2bb4e3f6258e25477bdad17117cec"
   },
   {
     "path": "dist/domain/narrative/prompts.js",
@@ -911,8 +911,8 @@
   },
   {
     "path": "dist/domain/recall/alias-parent.js",
-    "bytes": 265,
-    "sha256": "6ac4212ff9a9cfe3e3238841ce3edc562a9f7c80c45fb0319f6669a5ff95df45"
+    "bytes": 268,
+    "sha256": "8768c2df1532406d4d0c7a09f2d363c3019da0865655afa90d0bf899bdfc794c"
   },
   {
     "path": "dist/domain/recall/body-tokenizer.js",
@@ -931,18 +931,18 @@
   },
   {
     "path": "dist/domain/recall/detail-alias-candidates.js",
-    "bytes": 11779,
-    "sha256": "969ebefbb0ec09e2c14efbe5b2ad0be42d8e7efd52ad60badaa20598a083c996"
+    "bytes": 11441,
+    "sha256": "6562482bf5bc39daf64ea81a1146ac81efb3b834b1797578e3afb74dfed19053"
   },
   {
     "path": "dist/domain/recall/detail-alias-relevance.js",
-    "bytes": 13786,
-    "sha256": "cd07ae92dd7385695e189688453243e47db2df9b142725ea3330d2bdf4b83264"
+    "bytes": 13867,
+    "sha256": "e6dcd5af8be1d545635adf6ae2df9267ce6994c1b5959368646bde02883a47cc"
   },
   {
     "path": "dist/domain/recall/detail-query-surface.js",
-    "bytes": 17255,
-    "sha256": "bb740a343bc1eadb9882a401e674da40e6ef1226860c95fd7fc7e97dfd3f2c8f"
+    "bytes": 19023,
+    "sha256": "e489d3e1d06b682e4b441910a9fdfaa2c601bfd3b397cf9efa400b6f4a0e15f6"
   },
   {
     "path": "dist/domain/recall/joint-qualification.js",
@@ -991,8 +991,8 @@
   },
   {
     "path": "dist/domain/recall/structured-relevance.js",
-    "bytes": 15896,
-    "sha256": "02997c8cff5f3192e81e5a4425171f2b51c2d3dda32284d023d52cbae97f5948"
+    "bytes": 15930,
+    "sha256": "bb4aa962b76a0a9cec891f437ffe90be8f14ae0f271cfeaf88704f9f4d17218f"
   },
   {
     "path": "dist/domain/recall/structured-witness.js",
@@ -1011,8 +1011,8 @@
   },
   {
     "path": "dist/domain/settings-backup.js",
-    "bytes": 14765,
-    "sha256": "97a9e054ad20ccc8c9cec54ebfd9ea9143390a0ee78e163f6e619e8e36b4f697"
+    "bytes": 15635,
+    "sha256": "70722168d58f873ed576ebd0fb67b8b568c5b76d00de4d9431970c53bf9d4c29"
   },
   {
     "path": "dist/domain/summary/auto-runner.js",
@@ -1021,8 +1021,8 @@
   },
   {
     "path": "dist/domain/summary/candidates.js",
-    "bytes": 8011,
-    "sha256": "9a313f76a6fab601c9535d8db2bca8b68cc4788d03bc59228275db352b4e656a"
+    "bytes": 8068,
+    "sha256": "b792e57c8648e1a75ec42cb06533a4be9f4599866299cff331dd7ab908bceb58"
   },
   {
     "path": "dist/domain/summary/cleaning.js",
@@ -1031,18 +1031,23 @@
   },
   {
     "path": "dist/domain/summary/data.js",
-    "bytes": 16644,
-    "sha256": "d8833be1a84916619dfad4e1e77505066e4ca04bb9c953b356d803f766c347e2"
+    "bytes": 18009,
+    "sha256": "a99812a68627d0a03f627b002727cad8be0dae934b37de75908c9d1ff6fa1ce4"
+  },
+  {
+    "path": "dist/domain/summary/narrative-cadence.js",
+    "bytes": 2140,
+    "sha256": "5592c7e3953825634705d1f55fca1d9f654be012e23f09820e555b4fed0ae24e"
   },
   {
     "path": "dist/domain/summary/requests.js",
-    "bytes": 8451,
-    "sha256": "0c4ea84bf7c284dcf772ebd525d95f26f94cd4f286dd3a9b691b336749787edb"
+    "bytes": 8639,
+    "sha256": "b908f2bbbf9900de54d810c40675a6f6aa040b4e4880a4dbebf08c6a94515f5d"
   },
   {
     "path": "dist/domain/summary/service.js",
-    "bytes": 33810,
-    "sha256": "567e381e3d20be5326c66171a923b3cb14060bebfbccae069e5cfdeaabe85c4c"
+    "bytes": 34512,
+    "sha256": "bf9eb74bfbce52cb42d443ba56826d430b2332426bc751db4e6318d33305a425"
   },
   {
     "path": "dist/domain/summary/source-deletion.js",
@@ -1156,8 +1161,8 @@
   },
   {
     "path": "dist/domain/time/schedule.js",
-    "bytes": 19020,
-    "sha256": "2cb5f708454864a5f4b028ee4859fb4f87ae500501d065deb1d50f53ecec8b2a"
+    "bytes": 19056,
+    "sha256": "c9503d2ab40c34c756327e948c50ce352db8e5a4318e4d196a8e9c2ad5530237"
   },
   {
     "path": "dist/domain/time/service.js",
@@ -1196,8 +1201,8 @@
   },
   {
     "path": "dist/domain/tracking/data.js",
-    "bytes": 39449,
-    "sha256": "7444680799c399779b18fbffa373b0c577545de95cfbd487442b3123d82df3cf"
+    "bytes": 40198,
+    "sha256": "5a8305e7123c719932898d2da73726bb201f2052242d0e8da46cb9445d17fb4d"
   },
   {
     "path": "dist/domain/tracking/exclusions.js",
@@ -1406,8 +1411,8 @@
   },
   {
     "path": "dist/platform/sillytavern/management-runtime.js",
-    "bytes": 21131,
-    "sha256": "8df3b537418138dd130bcc85dcd324184ded4ef7997b5034b82c264acdc8252c"
+    "bytes": 21194,
+    "sha256": "f91594ca9385c7b6e2c6fa80c5c243117ae0592b1a77b7297eba33b40b853329"
   },
   {
     "path": "dist/platform/sillytavern/memory-adapter.js",
@@ -1426,8 +1431,8 @@
   },
   {
     "path": "dist/platform/sillytavern/memory-host.js",
-    "bytes": 103404,
-    "sha256": "a20f7673e7da810fcbdfcf18bedf6e1d3d67de5d44f59a223dad661a5f1cf479"
+    "bytes": 104358,
+    "sha256": "bf35c9e15f2051d079065fa0cb742a94423c3fe3891815f6894b2a0e66c6d25e"
   },
   {
     "path": "dist/platform/sillytavern/memory-shell-style.js",
@@ -1436,13 +1441,13 @@
   },
   {
     "path": "dist/platform/sillytavern/narrative-preparation.js",
-    "bytes": 6438,
-    "sha256": "a11b14ba661d4fef0af4de98e6afd8dedff6f86c752b672ab4c3fadfb24bb855"
+    "bytes": 6914,
+    "sha256": "2ac48f735a10158264869ea9491f75d4e0e29a2b69ebe8b8f78a2bf38e2673cb"
   },
   {
     "path": "dist/platform/sillytavern/narrative-runtime.js",
-    "bytes": 61186,
-    "sha256": "8258ffb4dac1f1eb14f9fd7a489f79553bb6c648251d81dc7812fd32eca45d44"
+    "bytes": 67845,
+    "sha256": "dc3248b67f3454cdce2de4809f6826c7e8d2cc4f3730b47022b256d9ae00cd92"
   },
   {
     "path": "dist/platform/sillytavern/native-summary-hide.js",
@@ -1561,8 +1566,8 @@
   },
   {
     "path": "dist/platform/sillytavern/tracking-runtime.js",
-    "bytes": 22976,
-    "sha256": "0819129a2fa064f0e9b274389199ed2200a9543d2f1634c264ff7e98d729684e"
+    "bytes": 23179,
+    "sha256": "d9829e3a0990d2057f9430e11d7bc2a4445bae6e078241f1738d04b12fe608fd"
   },
   {
     "path": "dist/platform/sillytavern/ui-transition-diagnostic.js",
@@ -1651,13 +1656,18 @@
   },
   {
     "path": "dist/shared/ai/provider.js",
-    "bytes": 13980,
-    "sha256": "14b9463ab400b6fdc5612f1ef5ac185b51c4e0cde7d8642adeef3d31399ff247"
+    "bytes": 14103,
+    "sha256": "fd279b9bc14512ded863a09652d94002b245ecf93eebc4794702e7c1660d3b82"
   },
   {
     "path": "dist/shared/ai/recall-provider.js",
     "bytes": 8795,
     "sha256": "1d58b9161cbaf2e5e8881cd75692318d312450a016ad23bbf6b93f09ded9ca5c"
+  },
+  {
+    "path": "dist/shared/detail-alias.js",
+    "bytes": 778,
+    "sha256": "717a054f3df4793ec46e0ae251c2325a52f8359763722a8668a82574d71be3c2"
   },
   {
     "path": "dist/shared/runtime/background-tasks.js",
@@ -1681,13 +1691,28 @@
   },
   {
     "path": "dist/shared/settings/default-event-words.js",
-    "bytes": 15061,
-    "sha256": "72d49020fbc15c7ce0add2c467c4bda3fa278bd0598eedf4612210d11fa035bc"
+    "bytes": 6224,
+    "sha256": "d45558ce6a887339f13ff716ac40a90cac2ef900880fa8c285e1750bd5fb74a8"
+  },
+  {
+    "path": "dist/shared/settings/event-libraries.js",
+    "bytes": 2419,
+    "sha256": "51a97815697ab15f0cabd0ae2386eab9b641b8a9d6be8b306e6017f624a816ef"
+  },
+  {
+    "path": "dist/shared/settings/index-examples.js",
+    "bytes": 2807,
+    "sha256": "17d9aef6356f3a1584fd05e8ea3ca169ce5f408260ec70c5283658b4075d93c7"
+  },
+  {
+    "path": "dist/shared/settings/index-rules.js",
+    "bytes": 8627,
+    "sha256": "4889cc96b5c2b9e3e5dbfaac5394700f8e5210a41e8f439ec392550273cef50f"
   },
   {
     "path": "dist/shared/settings/model.js",
-    "bytes": 23663,
-    "sha256": "4d2afdc6eb2148e8bbd1e2f0f7e848b7d6284f2b9c428185c1614e0f73c608a8"
+    "bytes": 24489,
+    "sha256": "c94c5bf31bf5e581561dac27856d7b8eedadbd2f652009c6be9f54b422fc4a1d"
   },
   {
     "path": "dist/shared/settings/repository.js",
@@ -1696,8 +1721,8 @@
   },
   {
     "path": "dist/shared/settings/summary-prompts.js",
-    "bytes": 161214,
-    "sha256": "19d42b183d5ef604bbfea4194e3f5783cd6d7eb7d5c23304f3a1d446ada3b3bb"
+    "bytes": 164059,
+    "sha256": "f999cf683dbce3ae9672cf89ef79baa3ef56f189fbedaee6f7da4ed422f9b38f"
   },
   {
     "path": "dist/shared/settings/time-reminders.js",
@@ -1722,6 +1747,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "a23f01a6794863aa2c826903fe55fa36a84657f4044f5dd64af87d4e71a87cfc"
+    "sha256": "36a20dcc5468ce3f4523ddd22f0d4ad7355673cff42e46781a8ec28ee0655a55"
   }
 ]

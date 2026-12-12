@@ -117,7 +117,7 @@ export function applyScheduleResult(value,{plan,result,source,messages,replyVers
   if(row.dateText&& !row.evidence.includes(row.dateText))throw new Error('日期线索须保留本轮依据中的原文');
   let startDate=row.startDate===undefined?clone(original?.startDate??null):clone(row.startDate),calendarId=startDate?.calendarId??original?.calendarId??plan.activeCalendarId,validDate=false;
   if(startDate){const definition=time.calendars.find(item=>item.id===calendarId);if(!definition){startDate=null;calendarId=null;}else try{startDate=createCalendar(definition).validate(startDate);validDate=true;}catch{startDate=null;}}
-  const repeat=row.repeat??original?.repeat??'once',title=(row.title??original?.title??'').trim(),description=row.description??original?.description??'',reason=row.reason??row.evidence,durationDays=row.kind==='anniversary'?1:row.durationDays??original?.durationDays??1;
+  const repeat=row.repeat??original?.repeat??(row.kind==='anniversary'?'yearly':'once'),title=(row.title??original?.title??'').trim(),description=row.description??original?.description??'',reason=row.reason??row.evidence,durationDays=row.kind==='anniversary'?1:row.durationDays??original?.durationDays??1;
   if(original===null){
    const key=calendarCandidateKey({kind:row.kind,title,dateText,calendarId,startDate});
    const protectedHistory=ledger(time).lockedKeys?.includes(key)||ledger(time).receipts.flatMap(receipt=>receipt.changes).some(change=>ledger(time).lockedIds.includes(change.id)&&[change.before,change.after].some(record=>record&&calendarCandidateKey(record)===key));

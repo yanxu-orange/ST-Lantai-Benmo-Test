@@ -369,7 +369,7 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
         trackingRuntime=createTrackingRuntime({repository,adapter,settings:runtime.settings,getContext,getControls:()=>controls,captureSource:t=>latestRuntime.captureSource(t),onChange:()=>{void latestRuntime.refresh().catch(()=>{});}});
         scheduleRuntime=createScheduleRuntime({repository,settings:runtime.settings,dateRuntime:timeRuntime,getControls:()=>controls,captureSource:t=>latestRuntime.captureSource(t)});
         latestRuntime=createLatestSummaryRuntime({repository,adapter,settings:runtime.settings,provider:runtime.provider,getGenerationSettings:(group='latest')=>runtime.getGenerationSettings(group),getContext,getControls:()=>controls,workshopRuntime,trackingRuntime,scheduleRuntime,isSourceDeletionPending:()=>sourceDeletionRuntime?.hasPendingRollback()===true,autoInitialize:false});
-        narrativeRuntime=createNarrativeRuntime({repository,adapter,manager:runtime.manager,getSummaryActive:()=>runtime.summaryService.isBusy()||runtime.cumulativeService?.isBusy(),settings:runtime.settings,provider:runtime.provider,getGenerationSettings:()=>runtime.getGenerationSettings('narrative'),getContext,getControls:()=>controls,captureSource:t=>(adapter.captureNarrativeSource??adapter.captureSummarySource).call(adapter,t)});
+        narrativeRuntime=createNarrativeRuntime({repository,adapter,manager:runtime.manager,getSummaryActive:()=>runtime.summaryService.isBusy()||runtime.cumulativeService?.isBusy(),settings:runtime.settings,provider:runtime.provider,getGenerationSettings:()=>runtime.getGenerationSettings('narrative'),getContext,getControls:()=>controls,captureSource:t=>(adapter.captureNarrativeSource??adapter.captureSummarySource).call(adapter,t),memoryDiagnostics});
         const summaryNarrativeActions={event:createSummaryNarrativeActions({runtime:narrativeRuntime,service:runtime.summaryService,runner:runtime.summaryController.runner}),cumulative:createSummaryNarrativeActions({runtime:narrativeRuntime,service:runtime.cumulativeService,runner:runtime.cumulativeRunner})};
         const narrativeActions=Object.fromEntries(['retry','resume','skip','pause'].map(action=>[action,()=>summaryNarrativeActions[narrativeRuntime.snapshot().run?.summarySource==='cumulative'?'cumulative':'event'][action]()]));
         benmoController=createBenmoController({latestRuntime,trackingRuntime,narrativeRuntime:{...narrativeRuntime,...narrativeActions},repository,adapter,getContext,getControls:()=>controls,isReadOnly:()=>foregroundBrowsing});
@@ -546,7 +546,8 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
       snapshot:()=>narrativeRuntime.snapshot(),
       subscribe:listener=>narrativeRuntime.subscribe(listener),
       savePreferences:(kind,patch)=>narrativeRuntime.savePreferences(kind,patch),
-      async readRoot(){
+      async readRoot({reuse=false}={}){
+        if(reuse&&repository.matchesPanelData(target,readView))return repository.readPanelRoot(target,readView);
         readView=await repository.capturePanelData(target);
         return readView?repository.readPanelRoot(target,readView):repository.read(target);
       },
@@ -572,8 +573,22 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
       const current=()=>sameTarget(target,repository.captureTarget());
       const narrativeSettings=narrativeSettingsAccess(target);
       const read=async()=>summaryOf(await narrativeSettings.readRoot()).excludedFloors;
+      const librarySelection={
+        read:async()=>summaryOf(await narrativeSettings.readRoot({reuse:true})).preferences.eventLibraryIds??null,
+        async save(ids){
+          const capture=await repository.captureSummary(target);
+          await repository.updateSummaryPreferences(target,{eventLibraryIds:ids},{expectedSummaryRevision:capture.summary.revision,isCurrent:current});
+        },
+      };
+      const narrativeInterval={
+        async read(){
+          const {preferences}=summaryOf(await narrativeSettings.readRoot({reuse:true}));
+          return {every:preferences.narrativeEvery??1,batchSize:preferences.auto.batchSize};
+        },
+        save:every=>repository.updateSummaryPreferences(target,{narrativeEvery:every},{isCurrent:current}),
+      };
       const change=async(floor,remove)=>{const capture=await repository.captureSummary(target),records=structuredClone(capture.summary.excludedFloors);if(remove){const index=records.findIndex(item=>item.floor===Number(floor));if(index>=0)records.splice(index,1);}else{const message=adapter.captureSummarySource(target).messages.find(item=>item.floor===Number(floor));if(!message)throw new Error('楼层不存在');if(!records.some(item=>item.floor===message.floor))records.push({floor:message.floor,identity:message.identity});}await repository.setSummaryExcludedFloors(target,records,{expectedSummaryRevision:capture.summary.revision,isCurrent:current});};
-      summarySettingsController=createSummarySettingsController({settings:runtime.settings,getControls:()=>controls,narrativeRuntime:narrativeSettings,exclusions:{read,add:floor=>change(floor,false),remove:floor=>change(floor,true)},isCurrent:current,onBack:()=>{if(summarySettingsFromMemory)void returnFromSummary();else void showSummary(runtime.summaryController.inspect().origin);},onClose:close});
+      summarySettingsController=createSummarySettingsController({settings:runtime.settings,getControls:()=>controls,narrativeRuntime:narrativeSettings,narrativeInterval,exclusions:{read,add:floor=>change(floor,false),remove:floor=>change(floor,true)},librarySelection,isCurrent:current,onBack:()=>{if(summarySettingsFromMemory)void returnFromSummary();else void showSummary(runtime.summaryController.inspect().origin);},onClose:close});
     }
     if(!panel||serial!==ticket||!sameTarget(target,repository.captureTarget()))return;
     summarySettingsFromMemory=fromMemory;summaryView?.dispose();summaryView=null;summarySettingsView?.dispose();

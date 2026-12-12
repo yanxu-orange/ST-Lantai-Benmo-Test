@@ -7,9 +7,10 @@ import { publicSummarySettingsEvidence, normalizedSummarySettingsEvidence, publi
 import { prepareBatchTracking, applyBatchTracking } from '../tracking/batch.js';
 import { parseBatchTrackingResponseParts } from '../tracking/requests.js';
 import {beginSummaryDiagnostics} from '../memory/diagnostics.js';
+import {resolveEventGeneration} from '../../shared/settings/event-libraries.js';
 
 // Uses the shared manager/provider. Chat transactions remain repository-owned.
-export function createEventSummaryService({repository,manager,provider,getGenerationSettings,captureSource,getTrackingContext=()=>({identities:{},allowed:{itemsEnabled:true,npcsEnabled:true}}),control=null,hideSource=null,planSummaryContinuation=null,afterSummaryCommit=null,retrySummaryCommit=null,skipSummaryCommit=null,getPendingNarrative=null,memoryDiagnostics=null,uuid=()=>crypto.randomUUID()}={}) {
+export function createEventSummaryService({repository,manager,provider,getGenerationSettings,captureSource,getTrackingContext=()=>({identities:{},allowed:{itemsEnabled:true,npcsEnabled:true}}),control=null,hideSource=null,planSummaryContinuation=null,afterSummaryCommit=null,isNarrativeKindAllowed=()=>true,retrySummaryCommit=null,skipSummaryCommit=null,getPendingNarrative=null,memoryDiagnostics=null,uuid=()=>crypto.randomUUID()}={}) {
   const records=new Map(),listeners=new Set(),reservations=new Set(),restorations=new Map(),continuations=new WeakMap();let disposed=false;
   const readSettings=()=>structuredClone(getGenerationSettings());
   const durableTrackingContext=context=>({identities:context.identities??{},allowed:context.allowed??{itemsEnabled:true,npcsEnabled:true}});
@@ -39,8 +40,10 @@ export function createEventSummaryService({repository,manager,provider,getGenera
   }
   const busyStatuses=['starting','running','awaiting-user','committing','narrative-running','narrative-failed'];
   const isBusy=(target=repository.captureTarget())=>reservations.has(target.chatId)||[...records.keys()].some(id=>{const state=inspect(id);return state&&sameTarget(state.target,target)&&busyStatuses.includes(state.status);});
-  async function capture(origin,options={},capturedSettings=readSettings(),initial=null) {
-    const target=repository.captureTarget(),selection=initial?.selection??(origin==='regeneration'?await repository.captureBatch(target,options.batchId):await repository.captureSummary(target)),settings=capturedSettings;
+  async function capture(origin,options={},capturedSettings=readSettings(),initial=null,continuation=null) {
+    const target=initial?.target??repository.captureTarget();
+    if(!sameTarget(target,repository.captureTarget()))throw new Error('聊天目标已变化，请重新开始');
+    const selection=initial?.selection??(origin==='regeneration'?await repository.captureBatch(target,options.batchId):await repository.captureSummary(target));
     const preferences=selection.summary.preferences[origin==='auto'?'auto':'manual'];
     const stored=selection.batch,range=stored?.actualRange??{start:options.startFloor??preferences.startFloor,end:options.endFloor??preferences.endFloor};
     if(stored&&selection.events.some(event=>event.supersededBy||event.mergedFrom))throw new Error('批成员参与合并，不能破坏撤销关系');
@@ -48,6 +51,7 @@ export function createEventSummaryService({repository,manager,provider,getGenera
     const raw=initial?.raw??captureSource(target);
     if(options.resumePending&&!matchesStoredSummarySource(options.resumePending.sourceSnapshot,raw))throw new Error('保留草稿的来源定位已变化');
     if(stored&&!matchesStoredSummarySource(stored.sourceSnapshot,raw))throw new Error('原批来源已变化或隐藏楼层角色无法确认；请按当前范围重新总结');
+    const settings=continuation?.settings??resolveEventGeneration(capturedSettings,selection.summary.preferences.eventLibraryIds??null);
     const savedSource=stored?.sourceSnapshot??options.resumePending?.sourceSnapshot;
     const source=prepareSummarySource(raw,{startFloor:range.start,endFloor:range.end,includeUser:savedSource?.includeUser??params.includeUser,excludedFloors:savedSource?.excludedFloors??selection.summary.excludedFloors,rules:settings.summaryCleaning.rules});
     const consent=params.narrativeContinuation?assertSummaryNarrativeContinuation(params.narrativeContinuation):null;
@@ -118,7 +122,7 @@ export function createEventSummaryService({repository,manager,provider,getGenera
       const snapshot=ctx.snapshot,selection=record.selection??snapshot.selection;await checkNarrativeContinuation(snapshot);
       const batch={id:snapshot.batchId,taskId:`${taskId}:${snapshot.operationId}`,sourceType:snapshot.selection.batch?.sourceType??snapshot.origin,requestedRange:snapshot.source.requestedRange,actualRange:snapshot.source.actualRange,sourceSnapshot:storedSummarySource(snapshot.source),settingsEvidence:snapshot.settings,generationMode:{fast:'one',quality:'two',enhanced:'three'}[snapshot.settings.generationMode],hideOriginal:snapshot.params.hideOriginal,generatedCandidates:ctx.candidate.generatedCandidates};
       try{
-        const options={executionSnapshot:true,isCurrent:ctx.isCurrent,...(record.pendingId?{pendingId:record.pendingId}:{})};
+        const options={executionSnapshot:true,isCurrent:ctx.isCurrent,...(record.pendingId?{pendingId:record.pendingId}:{}),...(afterSummaryCommit?{isNarrativeKindAllowed}:{})};
         if(snapshot.tracking){
           const selected=await repository.captureTracking(ctx.target),applied=applyBatchTracking(selected.tracking,snapshot.tracking.ticket,ctx.candidate.trackingParts,captureSource(ctx.target),{makeId:uuid,batchId:snapshot.batchId});
           options.trackingUpdate={expectedRevision:snapshot.tracking.ticket.revision,value:applied.tracking};
@@ -139,10 +143,14 @@ export function createEventSummaryService({repository,manager,provider,getGenera
             if(record.hiding?.status!=='hidden')throw new Error('隐藏未确认');
           }catch{record.hiding={status:'failed',message:'记忆已保存；原文隐藏未完成，请检查酒馆隐藏状态'};}
         }
-        if(receipt?.status==='committed'&&afterSummaryCommit)record.narrative={status:'running',error:''};return receipt;
+        if(receipt?.status==='committed'&&afterSummaryCommit&&receipt.narrativeContinuation!==null)record.narrative={status:'running',error:''};return receipt;
       }catch(error){if(error.code==='COMMIT_UNCONFIRMED')record.outcome='unconfirmed';record.errorMessage=error.message;throw error;}
     });
-    if(result.status==='succeeded'&&record.narrative?.status==='running'){const {start,end}=state.snapshot.source.actualRange;await runNarrative(taskId,()=>afterSummaryCommit({target:state.target,startFloor:start,endFloor:end,...(state.snapshot.params.narrativeContinuation?{narrativeContinuation:state.snapshot.params.narrativeContinuation}:{})}));}
+    if(result.status==='succeeded'&&record.narrative?.status==='running'){
+      const {start,end}=state.snapshot.source.actualRange;
+      const continuation=record.receipt.narrativeContinuation??{startFloor:start,endFloor:end,...(state.snapshot.params.narrativeContinuation?{narrativeContinuation:state.snapshot.params.narrativeContinuation}:{})};
+      await runNarrative(taskId,()=>afterSummaryCommit({target:state.target,...continuation}));
+    }
     notify(taskId);return {...result,...(result.status==='succeeded'?{status:inspect(taskId).status}:{}),outcome:record.outcome};
   }
   const releaseSession=record=>{if(record?.executionProvider&&record.executionProvider!==provider){try{record.executionProvider.dispose?.();}catch{}record.executionProvider=null;}};
@@ -165,10 +173,11 @@ export function createEventSummaryService({repository,manager,provider,getGenera
       let executionProvider=null,adopted=false;
       try{
       if([...records.keys()].some(id=>{const state=inspect(id);return state&&sameTarget(state.target,repository.captureTarget())&&busyStatuses.includes(state.status);}))throw new Error('当前聊天已有总结任务，请先完成本批');
-      const initialTarget=repository.captureTarget(),capturedSettings=continuation?.settings??readSettings(),initial=repository.captureSummaryTask?{selection:repository.captureSummaryTask(initialTarget,origin==='regeneration'?options.batchId:undefined),raw:structuredClone(captureSource(initialTarget))}:null;
+      const initialTarget=repository.captureTarget(),capturedSettings=continuation?null:readSettings(),initial={target:initialTarget};
+      if(repository.captureSummaryTask){initial.selection=repository.captureSummaryTask(initialTarget,origin==='regeneration'?options.batchId:undefined);initial.raw=structuredClone(captureSource(initialTarget));}
       executionProvider=continuation?.provider??provider.captureSession?.('summary')??provider;
       if(await getPendingNarrative?.())throw new Error('请先继续、重试或跳过当前自述与大纲批次');
-      const snapshot=await capture(origin,options,capturedSettings,initial),resume=options.resumePending;
+      const snapshot=await capture(origin,options,capturedSettings,initial,continuation),resume=options.resumePending;
       if(control)snapshot.controlProof=operationProof;
       if(control&&!control.matches(operationProof))throw new Error('功能开关已变化，请重新开始');
       if(snapshot.selection.summary.pending&&!resume)throw new Error('请先处理已保留的总结草稿');
@@ -254,7 +263,7 @@ export function createEventSummaryService({repository,manager,provider,getGenera
       const target=repository.captureTarget(),selection=await repository.captureSummary(target),pending=selection.summary.pending;
       if(!pending)return null;
       if(!matchesStoredSummarySource(pending.sourceSnapshot,captureSource(target)))throw new Error('保留草稿的来源已变化或隐藏楼层角色无法确认；请按当前范围重新总结');
-      const current=publicSummarySettingsEvidence(readSettings()),saved=pending.settingsEvidence;
+      const current=publicSummarySettingsEvidence(resolveEventGeneration(readSettings(),selection.summary.preferences.eventLibraryIds??null)),saved=pending.settingsEvidence;
       if(!equalData(normalizedSummarySettingsEvidence(current),normalizedSummarySettingsEvidence(saved)))throw new Error('保留草稿的生成配置已变化');
       return this.start(pending.origin,{...pending.params,startFloor:pending.sourceSnapshot.actualRange.start,endFloor:pending.sourceSnapshot.actualRange.end,resumePending:pending,restoreOnly:true});
     },

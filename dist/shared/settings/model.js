@@ -84,9 +84,10 @@ function ai(value) {
 function generation(value) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype) invalid();
   const trackingKeys = ['trackingItemsEnabled', 'trackingNpcsEnabled', 'trackingIdentityReferencesEnabled'];
-  const legacy = Object.keys(value).filter(key => !trackingKeys.includes(key)).length === 2;
+  const libraryKeys = Object.hasOwn(value, 'eventLibraries') ? ['eventLibraries'] : [];
+  const legacy = Object.keys(value).filter(key => !trackingKeys.includes(key) && !libraryKeys.includes(key)).length === 2;
   value = { trackingItemsEnabled: false, trackingNpcsEnabled: false, trackingIdentityReferencesEnabled: true, ...value };
-  exact(value, [...(legacy ? ['eventWords', 'promptOverrides'] : ['eventWords', 'promptOverrides', 'generationMode', 'customPrompts', 'summaryCleaning']), ...trackingKeys]);
+  exact(value, [...(legacy ? ['eventWords', 'promptOverrides'] : ['eventWords', 'promptOverrides', 'generationMode', 'customPrompts', 'summaryCleaning']), ...trackingKeys, ...libraryKeys]);
   if (trackingKeys.some(key => typeof value[key] !== 'boolean')) invalid();
   if (!Array.isArray(value.eventWords)) invalid();
   const ids = new Set(), names = new Set();
@@ -95,6 +96,21 @@ function generation(value) {
     if (!text(word.id) || !text(word.name) || typeof word.definition !== 'string' || typeof word.enabled !== 'boolean'
       || ids.has(word.id) || names.has(word.name)) invalid();
     ids.add(word.id); names.add(word.name);
+  }
+  if (libraryKeys.length) {
+    if (!Array.isArray(value.eventLibraries)) invalid();
+    const libraryIds = new Set(), libraryNames = new Set(), assigned = new Set();
+    for (const library of value.eventLibraries) {
+      exact(library, ['id', 'name', 'wordIds']);
+      if (!text(library.id) || !text(library.name) || libraryIds.has(library.id)
+        || libraryNames.has(library.name) || !Array.isArray(library.wordIds)) invalid();
+      libraryIds.add(library.id); libraryNames.add(library.name);
+      for (const id of library.wordIds) {
+        if (!ids.has(id) || assigned.has(id)) invalid();
+        assigned.add(id);
+      }
+    }
+    if (assigned.size !== ids.size) invalid();
   }
   const overrides = value.promptOverrides;
   if (!overrides || Object.getPrototypeOf(overrides) !== Object.prototype

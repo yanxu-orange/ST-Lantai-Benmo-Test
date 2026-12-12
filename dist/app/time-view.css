@@ -90,6 +90,45 @@
 .lt-time .time-day-list .time-day-item{margin:0;padding:var(--ui-space-row);border:var(--ui-border-subtle-width) solid var(--ui-color-border-subtle);border-radius:var(--ui-shape-surface-radius);background:var(--ui-color-surface-base)}
 .lt-time .time-prompt-group{min-inline-size:0;border:var(--ui-border-subtle-width) solid var(--ui-color-border-subtle);border-radius:var(--ui-shape-selection-radius);overflow:hidden;background:var(--ui-color-surface-base)}
 .lt-time .time-prompt-group>.time-group-heading{margin:0;padding:var(--ui-space-row);font-size:var(--ui-type-ui-meta-size);font-weight:var(--ui-type-ui-body-weight);line-height:1.65;color:var(--ui-color-text-secondary)}
+
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category.time-prompt-group > summary.time-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-control);
+  padding-block: var(--ui-space-inline);
+  border-block-end: var(--ui-border-subtle-width) solid transparent;
+  background: transparent;
+  font-size: max(0.875rem, var(--ui-type-ui-body-size));
+  line-height: 1.4;
+  list-style: none;
+}
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category > summary::-webkit-details-marker { display: none; }
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category > summary::after {
+  content: '';
+  flex: none;
+  inline-size: 0.45em;
+  block-size: 0.45em;
+  margin-inline-end: var(--ui-space-inline);
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: translateY(-0.12em) rotate(45deg);
+}
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category[open] > summary::after {
+  transform: translateY(0.12em) rotate(225deg);
+}
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category.time-prompt-group > summary.time-group-heading:hover,
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category.time-prompt-group[open] > summary.time-group-heading {
+  background: var(--ui-color-selected-background);
+  color: var(--ui-color-selected-text);
+}
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category.time-prompt-group[open] > summary.time-group-heading {
+  border-block-end-color: var(--ui-color-border-subtle);
+}
+.lt-time:is([data-ui-theme="spring"],[data-ui-theme="snow-ermine"]) .time-category > summary:focus-visible {
+  outline: var(--ui-interaction-focus-width-min) solid var(--ui-color-focus-ring);
+  outline-offset: calc(-1 * var(--ui-interaction-focus-width-min));
+}
 .lt-time .time-group-body{padding-inline:var(--ui-space-row);display:grid}
 .lt-time .time-management-row:last-child{border-bottom:0}
 .lt-time .time-holiday-record{margin-inline:var(--ui-space-row)}

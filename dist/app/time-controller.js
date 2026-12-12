@@ -5,6 +5,7 @@ import {recognizeRecentDate} from '../domain/time/tracker.js';
 import {normalizeChronology,toUnifiedYear} from '../domain/time/chronology.js';
 import {sameTarget} from '../domain/memory/repository.js';
 import {createCalendar,normalizeCalendar} from '../domain/time/calendar.js';
+import {normalizeDateRule,ruleDate} from '../domain/time/date-rule.js';
 import {storyDate} from '../domain/time/point.js';
 import {createManualAnchor} from '../domain/time/anchor.js';
 import {initialHolidayItems} from '../domain/time/catalog-items.js';
@@ -14,10 +15,26 @@ import {defaultTimeReminders} from '../shared/settings/time-reminders.js';
 import {createLatestSettingsWrite} from './latest-settings-write.js';
 const copy=structuredClone,equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const names={schedule:'日程',anniversary:'纪念日',holiday:'节日'};
-function validatedItemDraft(draft,original){
+function fixedDateRule(calendar,date){
+ const month=calendar?.definition.type==='dynasty'&&date?.year&&date?.month?calendar.months(date.year)[date.month-1]:null;
+ return {type:'fixed',month:date?.month??null,day:date?.day??null,...(month?.id?{monthId:month.id}:{})};
+}
+function validatedItemDraft(draft,original,calendar,referenceYear){
  const item=clearChangedScheduleCompletion({...draft,title:typeof draft.title==='string'?draft.title.trim():''},original);
  if(!item.title||item.title.length>160)throw new Error('名称须为1–160个字符');
  if(item.kind==='anniversary'&&item.startYear!=null&&item.startDate&&item.startYear>item.startDate.year)throw new Error('发生年份不能晚于所填日期');
+ if(item.dateRule?.type==='fixed'&&calendar.definition.type==='dynasty'&&!item.dateRule.monthId&&
+    (item.kind!=='anniversary'||item.calendarId!==original?.calendarId||!equal(item.dateRule,original?.dateRule))){
+  const month=calendar.months(referenceYear)[item.dateRule.month-1];
+  if(!month)throw new Error('月份不存在');
+  item.dateRule={...item.dateRule,monthId:month.id};
+ }
+ if(item.kind==='anniversary'&&item.repeat==='yearly'&&item.dateRule?.type==='fixed'&&
+    (item.calendarId!==original?.calendarId||!equal(item.dateRule,original?.dateRule))){
+  const rule=normalizeDateRule(item.dateRule),definition=calendar.definition;
+  const years=definition.type==='modern'?[4]:definition.type==='custom'?[1]:definition.importedYears.map((_,i)=>i+1);
+  if(!years.some(year=>ruleDate(calendar,rule,year)))throw new Error('纪念日期无效');
+ }
  return item;
 }
 export function createTimeController({repository,settings,dateRuntime,captureSource,matchesSource,world,onMemory=()=>{},onSettings=()=>{},onWorkshop=()=>{},onBenmo=()=>{},onClose=()=>{},id=()=>globalThis.crypto.randomUUID()}={}){
@@ -119,16 +136,29 @@ export function createTimeController({repository,settings,dateRuntime,captureSou
  function openItem(kind,itemId=null){if(state.invalidated||!names[kind]||!calendar()||state.saving||!current())return;
   if(!writer?.inspect().saving)resetWriter();
   const original=state.time.items.find(item=>item.id===itemId),start=copy(state.cursor);
-  navigate(`edit/${kind}`,original??{id:id(),kind,calendarId:start.calendarId,title:'',startDate:start,repeat:kind==='schedule'?'once':'yearly',durationDays:1,advanceDays:kind==='schedule'?3:null,enabled:true,remind:false,show:true,description:'',instruction:'',...(kind==='holiday'?{category:'自定义节日',dateRule:{type:'fixed',month:start.month,day:start.day,...(calendar().definition.type==='dynasty'?{monthId:calendar().months(start.year)[start.month-1].id}:{})},startDate:null}:{})});
+  navigate(`edit/${kind}`,original??{id:id(),kind,calendarId:start.calendarId,title:'',startDate:start,repeat:kind==='schedule'?'once':'yearly',durationDays:1,advanceDays:kind==='schedule'?3:null,enabled:true,remind:false,show:true,description:'',instruction:'',...(kind==='schedule'?{}:{dateRule:fixedDateRule(calendar(),start),startDate:null}),...(kind==='holiday'?{category:'自定义节日'}:{})});
  }
  function openCandidate(candidateId){
   if(state.invalidated||state.saving||!current())return false;
   const candidate=state.time?.candidates?.find(row=>row.id===candidateId&&row.status==='pending');if(!candidate)return false;
   if(!writer?.inspect().saving)resetWriter();
   const calendarId=state.time.calendars.some(row=>row.id===candidate.calendarId)?candidate.calendarId:state.time.activeCalendarId;
-  const startDate=candidate.startDate&&candidate.startDate.calendarId===calendarId?copy(candidate.startDate):{calendarId,year:null,month:null,day:null};
+  let startDate=candidate.startDate&&candidate.startDate.calendarId===calendarId?copy(candidate.startDate):{calendarId,year:null,month:null,day:null};
   const original=candidate.targetItem?copy(candidate.targetItem):null;
-  navigate(`candidate/${candidate.kind}`,{...(original??{}),id:original?.id??id(),kind:candidate.kind,title:candidate.title,calendarId,startDate,repeat:(candidate.kind==='schedule'?['once','yearly','weekly','monthly']:['once','yearly']).includes(candidate.repeat)?candidate.repeat:(original?.repeat??(candidate.kind==='anniversary'?'yearly':'once')),durationDays:candidate.durationDays,advanceDays:original?.advanceDays??(candidate.kind==='anniversary'?null:3),enabled:original?.enabled??true,remind:original?.remind??true,show:original?.show??true,description:candidate.description,instruction:original?.instruction??''});
+  const repeats=candidate.kind==='schedule'?['once','yearly','weekly','monthly']:['once','yearly'];
+  const repeat=candidate.kind==='anniversary'&&original?original.repeat:
+   repeats.includes(candidate.repeat)?candidate.repeat:(original?.repeat??(candidate.kind==='anniversary'?'yearly':'once'));
+  let dateRule=original?.dateRule;
+  if(candidate.kind==='anniversary'&&repeat==='yearly'&&!original?.startDate){
+   if(!dateRule||dateRule.type==='fixed'&&startDate.year){
+    const definition=state.time.calendars.find(row=>row.id===calendarId);
+    dateRule=fixedDateRule(definition?createCalendar(definition):null,startDate);
+   }
+  }
+  if(candidate.kind==='anniversary'&&repeat==='yearly'&&original?.repeat==='yearly'&&original.startDate){
+   startDate={...startDate,year:original.startDate.year,month:startDate.month??original.startDate.month,day:startDate.day??original.startDate.day};
+  }
+  navigate(`candidate/${candidate.kind}`,{...(original??{}),id:original?.id??id(),kind:candidate.kind,title:candidate.title,calendarId,startDate:dateRule?null:startDate,...(dateRule?{dateRule}:{}),repeat,durationDays:candidate.durationDays,advanceDays:original?.advanceDays??(candidate.kind==='anniversary'?null:3),enabled:original?.enabled??true,remind:original?.remind??true,show:original?.show??true,description:candidate.description,instruction:original?.instruction??''});
   state.candidateOriginal=copy(candidate);notify();return true;
  }
  async function ignoreCandidate(candidateId=state.candidateOriginal?.id){
@@ -182,15 +212,17 @@ export function createTimeController({repository,settings,dateRuntime,captureSou
     if(!equal(time.candidates?.find(row=>row.id===original?.id),original))throw new Error('候选已变化，请重新打开');
     const definition=time.calendars.find(row=>row.id===draft.calendarId);
     if(!definition||!equal(definition,before.calendars.find(row=>row.id===draft.calendarId)))throw new Error('请先设置历法，或重新打开候选');
-    if(!draft.startDate||!['year','month','day'].every(key=>Number.isSafeInteger(draft.startDate[key])))throw new Error('启用前请补全完整日期');
-    const item={...validatedItemDraft(draft,original.targetItem),enabled:true};
+    if(!draft.dateRule&&!['year','month','day'].every(key=>Number.isSafeInteger(draft.startDate?.[key])))throw new Error('启用前请补全完整日期');
+    if(draft.dateRule?.type==='fixed'&&!['month','day'].every(key=>Number.isSafeInteger(draft.dateRule[key])))throw new Error('启用前请补全纪念日期的月和日');
+    const referenceYear=original.startDate?.calendarId===draft.calendarId?original.startDate.year:time.currentDate?.calendarId===draft.calendarId?time.currentDate.year:1;
+    const item={...validatedItemDraft(draft,original.targetItem,createCalendar(definition),referenceYear),enabled:true};
     if(['completed','cancelled'].includes(item.status))item.status='active';
     return adoptScheduleCandidate(time,original.id,item);
    });});
   }
   if(route.startsWith('edit/')){
    const original=state.editorOriginal??undefined;
-   return explicit(async()=>{await persist(time=>{const found=time.items.find(item=>item.id===draft.id);if(!equal(found,original))throw new Error('此事项已变化，请重新打开');const item=validatedItemDraft(draft,original);if(item.enabled&&original?.enabled===false&&['completed','cancelled'].includes(item.status))item.status='active';if(item.dateRule?.type==='fixed'&&calendar().definition.type==='dynasty'&&!item.dateRule.monthId){const month=calendar().months(state.cursor.year)[item.dateRule.month-1];if(!month)throw new Error('月份不存在');item.dateRule={...item.dateRule,monthId:month.id};}time.items=found?time.items.map(row=>row.id===item.id?item:row):[...time.items,item];return found?markScheduleManual(time,item.id):time;});});
+   return explicit(async()=>{await persist(time=>{const found=time.items.find(item=>item.id===draft.id);if(!equal(found,original))throw new Error('此事项已变化，请重新打开');const definition=time.calendars.find(row=>row.id===draft.calendarId);const item=validatedItemDraft(draft,original,createCalendar(definition),state.cursor.year);if(item.enabled&&original?.enabled===false&&['completed','cancelled'].includes(item.status))item.status='active';time.items=found?time.items.map(row=>row.id===item.id?item:row):[...time.items,item];return found?markScheduleManual(time,item.id):time;});});
   }
   if(route.startsWith('reminders/'))return explicit(async({guard})=>{const kind=route.split('/')[1],latest=settings.captureTimeReminders();if(!settings.matchesTimeReminders(config))throw new Error('提醒设置已变化，请重新打开');const receipt=await settings.saveTimeReminders({...latest.reminders,[kind]:draft},{expectedEpoch:latest.epoch,isCurrent:guard});if(receipt.status!=='committed')throw new Error('提醒设置保存尚未确认');config=settings.captureTimeReminders();state.reminders=copy(config.reminders);});
   if(route==='calibrate'&&state.pendingCalendar&&state.time.activeCalendarId&&!confirmCalendar){state.confirm='calendar';notify();return false;}
@@ -228,7 +260,10 @@ export function createTimeController({repository,settings,dateRuntime,captureSou
   const key=`${calendarFlag?'calendar':'item'}:${itemId}`;quickJob=writer.change(flags=>{if(!flags[key])return;flags[key][field]=!flags[key][field];});return quickJob;
  }
  return {world,init:ensure,ensure,rebindTarget,refresh,async recover(){const t=copy(target),n=ticket;if(!current(t,n)||state.saving)return false;try{await settings.read();if(!current(t,n))return false;return refresh(true,true);}catch(error){return current(t,n)?fail(error):false;}},open,openItem,openCandidate,ignoreCandidate,toggleCandidateReminder,openCandidates(kind=null){kind??=(state.time?.candidates?.some(row=>row.status==='pending'&&row.kind==='schedule')?'schedule':state.time?.candidates?.some(row=>row.status==='pending'&&row.kind==='anniversary')?'anniversary':'schedule');open(kind==='anniversary'?'anniversaries':'schedules');state.filter='candidate';notify();},save,back,edit,toggleItem,confirm(){const kind=state.confirm;state.confirm=null;if(kind==='discard'){const next=pendingNavigation;pendingNavigation=null;next?.();}else if(kind==='calendar')return save({confirmCalendar:true});notify();},cancelConfirm(){state.confirm=null;pendingNavigation=null;notify();},toggleCalendar:field=>toggleItem(state.time.activeCalendarId,field,true),inspect:()=>copy(state),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},calendar,
-  selectCandidateCalendar(calendarId){if(!state.route.startsWith('candidate/')||!state.draft||state.invalidated||state.saving||!state.time.calendars.some(row=>row.id===calendarId))return false;state.draft.calendarId=calendarId;state.draft.startDate={calendarId,year:null,month:null,day:null};state.editorTime=copy(state.time);notify();return true;},
+  selectCandidateCalendar(calendarId){if(!state.route.startsWith('candidate/')||!state.draft||state.invalidated||state.saving||!state.time.calendars.some(row=>row.id===calendarId))return false;const draft=state.draft;if(draft.calendarId===calendarId)return true;draft.calendarId=calendarId;
+   if(draft.kind==='anniversary'&&draft.repeat==='yearly'&&draft.dateRule){draft.dateRule=fixedDateRule(null,null);draft.startDate=null;}
+   else{delete draft.dateRule;draft.startDate={calendarId,year:draft.kind==='anniversary'&&draft.repeat==='yearly'?draft.startDate?.year??null:null,month:null,day:null};}
+   state.editorTime=copy(state.time);notify();return true;},
   refreshDraft(){notify();},mutateDraft(change){if(state.draft&&!state.invalidated&&!state.saving){change(state.draft);state.recognitionResult=false;notify();}},
   selectCalendar(calendarId){if(state.invalidated)return false;const found=state.time.calendars.find(item=>item.id===calendarId);if(found){state.draft={...copy(found),importStart:found.importedYears?.[0]?.sourceYear??2025,importEnd:found.importedYears?.at(-1)?.sourceYear??2026};notify();}},
   switchCalendarType(type){if(state.invalidated)return false;if(!['modern','custom','dynasty'].includes(type))return;const retained=state.time.calendars.findLast(item=>item.type===type);if(retained){this.selectCalendar(retained.id);return;}const previousId=state.draft.id;state.draft={id:previousId,type,name:type==='modern'?'现代历法':type==='dynasty'?'架空王朝历':'自定义历法',...(type==='custom'?{months:[{name:'一月',days:30}]}:{}),...(type==='dynasty'?{importStart:2025,importEnd:2026,includeTerms:false}:{})};notify();},

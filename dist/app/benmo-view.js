@@ -28,7 +28,7 @@ const aliases = value => [...new Set((Array.isArray(value) ? value : String(valu
 export async function mountBenmoView({container: app, controller, availability = () => ({}), onNavigate = () => {}, onClose = () => {}, onOpenCleaning = null, isCurrent = () => true, prepare, initialState = {}} = {}) {
   initialState ??= {};
   const lifetime = new AbortController();
-  const revalidationActions = new Set(['save','delete-narrative','delete-record','toggle-excluded','restore-excluded','new','generate','generate-narrative','preview-narrative','save-narrative-budget','start-narrative','continue-narrative','retry-narrative','skip-narrative','pause-narrative','confirm-narrative-review','regenerate-narrative','manual-summary','start-backfill']);
+  const revalidationActions = new Set(['select-items','select-all-items','delete-items','save','delete-narrative','delete-record','toggle-excluded','restore-excluded','new','generate','generate-narrative','preview-narrative','save-narrative-budget','start-narrative','continue-narrative','retry-narrative','skip-narrative','pause-narrative','confirm-narrative-review','regenerate-narrative','manual-summary','start-backfill']);
   const revalidationControls = new Map();
   let value = {}, loading = true, loadFailed = false, initializing = true, revalidating = false;
   let disposed = false, suspended = false, acting = false, composing = false;
@@ -38,7 +38,7 @@ export async function mountBenmoView({container: app, controller, availability =
   const generationPreview=createGenerationPreview(previewState);
   let returnRoute = 'list', epoch = 0, toastTimer, redirectTimer;
   let backfillJob = null, summaryVisibilityDisposer = null, observingSummaryVisibility = false;
-  const generating = new Map(), narrativeJobs = new Map();
+  const generating = new Map(), narrativeJobs = new Map(), itemSelection = new Map();
   const state = {
     tab: Object.hasOwn(TABS, initialState.tab) ? initialState.tab : 'records',
     kind: Object.hasOwn(KINDS, initialState.kind) ? initialState.kind : 'summary',
@@ -71,10 +71,21 @@ export async function mountBenmoView({container: app, controller, availability =
   const narrativeResults = (kind = state.tab) => narrativeData()[kind] ?? [];
   const narrativeStatus = (kind = state.tab) => value.narrative?.[kind] ?? {};
   const narrativeEntry = (id, kind = state.tab) => (kind === 'self' ? narrativeResults(kind).flatMap(row => row.entries ?? []) : narrativeResults(kind)).find(row => row.id === id);
-  const records = (kind = state.kind) => {
-    const rows = value.tracking?.records ?? [];
+  const records = (kind = state.kind, snapshot = value) => {
+    const rows = snapshot.tracking?.records ?? [];
     return Array.isArray(rows) ? rows.filter(row => row.kind === kind) : rows[kind] ?? [];
   };
+  const selectingItems = () => state.route === 'select-items';
+  const itemSelectionBlocked = () => blocked() || revalidating || acting;
+  function clearItemSelection() {
+    if (!selectingItems()) return;
+    itemSelection.clear(); state.route = 'list'; dialog = null; epoch++;
+  }
+  function reconcileItemSelection() {
+    if (!selectingItems() || dialog) return;
+    const rows = new Map(records('item').map(row => [row.id, row]));
+    for (const [id, selected] of itemSelection) if (!same(selected, rows.get(id))) itemSelection.delete(id);
+  }
   const byFloor = rows => [...rows].sort((a, b) => Number(a.floor) - Number(b.floor));
   const summaryRecords = () => byFloor(value.summary?.records ?? []);
   const selectedRecord = () => records().find(row => row.id === state.selected);
@@ -128,15 +139,15 @@ export async function mountBenmoView({container: app, controller, availability =
   const dirty = () => { readDraft(); return !!draft && !same(draft, baseline); };
   function snapshotNavigation() {
     remember();
-    return {tab: state.tab, kind: state.kind, route: draft ? returnRoute : state.route, selected: state.selected, selections: {...state.selections}, scrolls: {...state.scrolls}, expanded: [...state.expanded], summaryHistoryExpanded: state.summaryHistoryExpanded};
+    return {tab: state.tab, kind: state.kind, route: draft ? returnRoute : selectingItems() ? 'list' : state.route, selected: state.selected, selections: {...state.selections}, scrolls: {...state.scrolls}, expanded: [...state.expanded], summaryHistoryExpanded: state.summaryHistoryExpanded};
   }
   function normalize(validateSelection = true) {
     const tabs = enabledTabs(), kinds = enabledKinds();
-    if (!tabs.length) return false;
+    if (!tabs.length) { clearItemSelection(); return false; }
     if (!tabs.includes(state.tab) || (state.tab === 'records' && !kinds.includes(state.kind))) {
       if (!tabs.includes(state.tab)) state.tab = tabs[0];
       if (state.tab === 'records') state.kind = kinds[0];
-      state.route = 'list'; state.selected = state.selections[state.kind] ?? null;
+      clearItemSelection(); state.route = 'list'; state.selected = state.selections[state.kind] ?? null;
       draft = baseline = original = null; narrativeRecovery = narrativeDraftTarget = null; dialog = null; epoch++;
     }
     if (validateSelection && state.tab === 'records' && state.route === 'detail' && !selectedRecord()) { state.route = 'list'; state.selected = null; }
@@ -282,8 +293,20 @@ export async function mountBenmoView({container: app, controller, availability =
     return `<form id="benmo-edit-form" class="section">${springHeading(`${KINDS[state.kind]}要求`)}<section class="card"><label class="ui-field"><span>${KINDS[state.kind]}要求</span><textarea class="lt-textarea lt-prompt-editor" name="prompt" rows="10" maxlength="20000" required>${esc(draft.prompt)}</textarea></label><div class="actions">${button('恢复默认提示词', 'default-tracking-prompt')}</div></section><label class="ui-field"><span>注入深度</span><input class="ui-input" type="number" name="injectionDepth" value="${esc(draft.injectionDepth)}" min="0" max="10000" step="1" required></label>${springHeading('名称排除名单')}<section class="card"><label class="ui-field"><span>名称排除名单 · 仅当前聊天</span><textarea class="lt-textarea" name="exclusionNames" rows="5" aria-describedby="tracking-exclusion-help" placeholder="一行一个名称或别名">${esc(draft.exclusionNames)}</textarea></label><p class="meta" id="tracking-exclusion-help">每行一个名称或别名，完整匹配。</p><p class="meta">排除后停止自动追踪与召回，已有资料保留；恢复只影响后续，不回补历史。</p></section>${paused ? `<section class="card"><h2>已暂停的记录</h2><p class="meta">恢复立即生效；名称排除名单仍独立生效。</p>${paused}</section>` : ''}</form>`;
   }
   function trackingList() {
-    const rows = records();
-    return `<div class="row"><span class="meta">当前聊天 · ${rows.length} 条记录${state.kind === 'npc' ? ' · NPC' : ''}</span><div class="actions">${textEntry('追踪设置', 'settings-tracking')}${button('＋ 新建', 'new', '', 'secondary')}</div></div><div class="section">${rows.map(row => `<article class="record ${state.selected === row.id ? 'selected' : ''}" data-tracking-excluded="${row.excluded === true}"><button type="button" class="record-open" data-action="detail" data-id="${esc(row.id)}" aria-label="查看${esc(row.name)}"><strong>${esc(row.name)}</strong><span class="meta"><span class="tag">${row.excluded ? '已暂停追踪' : row.pinned ? '常驻' : '触发'}</span> · 查看 ›</span></button><p>${esc(state.kind === 'item' ? row.introduction : [row.identity, row.appearance].filter(Boolean).join(' · '))}</p><p class="meta">${state.kind === 'item' ? esc(`位置：${row.location ?? ''} · 所属者：${row.owner ?? ''}`) : `最后出场：第 ${esc(row.lastAppearanceTurn ?? '—')} 个 AI 回合 · 缺席 ${esc(row.absentTurns ?? '—')} 回合`}</p><div class="keywords">${aliases(row.aliases).map(alias => `<span class="tag">${esc(alias)}</span>`).join('')}</div></article>`).join('')}${rows.length ? '' : `<p class="meta">暂无${state.kind === 'item' ? '物品' : '角色'}记录。</p>`}</div>`;
+    const rows = records(), selecting = selectingItems(), disabled = itemSelectionBlocked() ? 'disabled' : '';
+    const toolbar = selecting
+      ? button(rows.length && itemSelection.size === rows.length ? '取消全选' : '全选', 'select-all-items', rows.length ? disabled : 'disabled')
+      : `${state.kind === 'item' && rows.length ? button('多选', 'select-items', disabled) : ''}${textEntry('追踪设置', 'settings-tracking')}${button('＋ 新建', 'new', '', 'secondary')}`;
+    return `<div class="row"><span class="meta">当前聊天 · ${rows.length} 条记录${state.kind === 'npc' ? ' · NPC' : ''}</span><div class="actions">${toolbar}</div></div><div class="section">${rows.map(row => {
+      const tag = `<span class="tag">${row.excluded ? '已暂停追踪' : row.pinned ? '常驻' : '触发'}</span>`;
+      const heading = selecting
+        ? `<div class="row"><label class="ui-choice ui-choice--control-only ui-hit-owner"><input class="ui-input" type="checkbox" data-item-selection="${esc(row.id)}" ${itemSelection.has(row.id) ? 'checked' : ''} ${disabled}><span>${esc(row.name)}</span><span class="ui-hit-area" aria-hidden="true"></span></label>${tag}</div>`
+        : `<button type="button" class="record-open" data-action="detail" data-id="${esc(row.id)}" aria-label="查看${esc(row.name)}"><strong>${esc(row.name)}</strong><span class="meta">${tag} · 查看 ›</span></button>`;
+      return `<article class="record ${(selecting ? itemSelection.has(row.id) : state.selected === row.id) ? 'selected' : ''}" data-tracking-excluded="${row.excluded === true}">${heading}<p>${esc(state.kind === 'item' ? row.introduction : [row.identity, row.appearance].filter(Boolean).join(' · '))}</p><p class="meta">${state.kind === 'item' ? esc(`位置：${row.location ?? ''} · 所属者：${row.owner ?? ''}`) : `最后出场：第 ${esc(row.lastAppearanceTurn ?? '—')} 个 AI 回合 · 缺席 ${esc(row.absentTurns ?? '—')} 回合`}</p><div class="keywords">${aliases(row.aliases).map(alias => `<span class="tag">${esc(alias)}</span>`).join('')}</div></article>`;
+    }).join('')}${rows.length ? '' : `<p class="meta">暂无${state.kind === 'item' ? '物品' : '角色'}记录。</p>`}</div>`;
+  }
+  function itemSelectionFooter() {
+    return `<div class="wk-editor-footer">${button('取消', 'cancel')}${button(`删除（${itemSelection.size}）`, 'delete-items', itemSelectionBlocked() || !itemSelection.size ? 'disabled' : '', 'danger')}</div>`;
   }
   const recordPaused = row => (value.tracking?.exclusions?.[state.kind]?.ids ?? []).includes(row.id);
   function detailField(label, value, {long = false, groupStart = false} = {}) {
@@ -615,6 +638,7 @@ export async function mountBenmoView({container: app, controller, availability =
     if (state.route === 'summary-settings') return summarySettings();
     if (state.route === 'edit') return editor();
     if (state.route === 'detail') return detail();
+    if (selectingItems()) return trackingList();
     if (state.tab !== 'records') return narrativeView();
     return `<nav class="subtabs lt-view-switch ui-segment-group" role="group" aria-label="兰台记录功能">${enabledKinds().map(id => selectButton(id, KINDS[id], state.kind, 'kind')).join('')}</nav>${state.kind === 'summary' ? summaryView() : trackingList()}`;
   }
@@ -624,6 +648,7 @@ export async function mountBenmoView({container: app, controller, availability =
     if (state.route === 'narrative-edit') return `编辑${TABS[state.tab]}`;
     if (state.route === 'tracking-settings') return `${KINDS[state.kind]}设置`;
     if (state.route === 'summary-settings') return '最新摘要设置';
+    if (selectingItems()) return '选择物品';
     if (state.route === 'detail') return state.kind === 'item' ? '物品详情' : '角色详情';
     if (state.route === 'edit') return state.kind === 'summary' ? draft?.id ? '编辑最新摘要' : '手动补录摘要' : `${returnRoute === 'list' && !original ? '新建' : '编辑'}${state.kind === 'item' ? '物品' : '角色'}`;
     return '本末';
@@ -643,10 +668,11 @@ export async function mountBenmoView({container: app, controller, availability =
     if (initializing && loading && enabledTabs().length) normalize(false);
     if (!loading && !loadFailed && !normalize()) { stopSummaryVisibility(); app.innerHTML = ''; renderedMarkup = null; redirectToSettings(); return; }
     if (!loading && !loadFailed && state.tab === 'records' && state.kind === 'summary') startSummaryVisibility(); else stopSummaryVisibility();
+    reconcileItemSelection();
     const focused = app.getRootNode().activeElement;
     const focusName = focused?.name, focusValue = focused?.value, focusData = focused?.dataset ? JSON.stringify({...focused.dataset}) : null;
     const subpage = state.route !== 'list';
-    const markup = `<section class="lantai ${state.route === 'narrative-generate' ? 'lt-summary-workspace' : 'workshop'} benmo ui-workspace ui-graphic-controls" data-ui-theme="${surfaceTheme(app)}" data-benmo-route="${state.route}" data-benmo-tab="${state.tab}" data-benmo-kind="${state.kind}">${subpage ? `<header class="lt-header ui-header ${state.route === 'narrative-generate' ? 'ui-header--centered' : 'subpage-header'}">${icon(draft && returnRoute === 'detail' ? '返回记录详情' : `返回${state.tab === 'records' ? KINDS[state.kind] : TABS[state.tab]}`, 'back', 'back')}<h1 class="ui-page-title">${pageTitle()}</h1>${icon('关闭兰台', 'close', 'close')}</header>` : `<header class="lt-header lt-header--root ui-header"><div class="lt-root-top">${rootTitle('benmo')}${icon('关闭兰台', 'close', 'close')}</div><nav class="ui-tablist" aria-label="本末分区">${enabledTabs().map(id => selectButton(id, TABS[id], state.tab, 'tab')).join('')}</nav></header>`}<main class="lt-main ui-main${state.route === 'narrative-generate' ? ' lt-summary-main ui-main--summary' : ''}" tabindex="-1">${state.route === 'narrative-generate' ? `<div data-narrative-errors ${error || value.error ? '' : 'hidden'}>${narrativeErrors()}</div>` : narrativeErrors()}${loading ? '<p class="wk-empty" role="status" aria-live="polite">正在读取本末记录…</p>' : loadFailed ? '' : content()}</main><footer class="lt-footer${state.route === 'narrative-generate' ? ' ui-action-footer' : ''}">${state.route === 'narrative-generate' ? narrativeFooter() : draft ? formActions() : mainNavigation({policy: policy(), current: 'benmo', actions: {memory: 'area', time: 'area', workshop: 'area', benmo: 'area', settings: 'area'}, attributes: Object.fromEntries(['memory', 'time', 'workshop', 'benmo', 'settings'].map(area => [area, `data-id="${area}"`]))})}</footer>${dialog ? `<div class="wk-dialog" role="dialog" aria-modal="true" aria-label="确认操作"><div class="wk-dialog-box"><p>${esc(dialog.pending ? '正在处理，请稍候…' : dialog.text)}</p>${(dialog.details ?? []).map(item => `<section class="section"><label class="ui-field"><span>后台新内容</span><textarea class="lt-textarea" rows="3" readonly aria-label="后台${esc(item.label)}">${esc(item.latest)}</textarea></label><label class="ui-field"><span>你的草稿</span><textarea class="lt-textarea" rows="3" readonly aria-label="草稿${esc(item.label)}">${esc(item.local)}</textarea></label></section>`).join('')}<div class="wk-dialog-actions">${button(dialog.cancelLabel ?? '取消', 'cancel-dialog', dialog.pending ? 'disabled' : '')}${button(dialog.pending ? '处理中…' : dialog.confirmLabel ?? '确认', 'confirm-dialog', dialog.pending ? 'disabled aria-busy="true"' : '', dialog.confirmTone ?? 'primary')}</div></div></div>` : ''}</section>`;
+    const markup = `<section class="lantai ${state.route === 'narrative-generate' ? 'lt-summary-workspace' : 'workshop'} benmo ui-workspace ui-graphic-controls" data-ui-theme="${surfaceTheme(app)}" data-benmo-route="${state.route}" data-benmo-tab="${state.tab}" data-benmo-kind="${state.kind}">${subpage ? `<header class="lt-header ui-header ${state.route === 'narrative-generate' ? 'ui-header--centered' : 'subpage-header'}">${icon(draft && returnRoute === 'detail' ? '返回记录详情' : `返回${state.tab === 'records' ? KINDS[state.kind] : TABS[state.tab]}`, 'back', 'back')}<h1 class="ui-page-title">${pageTitle()}</h1>${icon('关闭兰台', 'close', 'close')}</header>` : `<header class="lt-header lt-header--root ui-header"><div class="lt-root-top">${rootTitle('benmo')}${icon('关闭兰台', 'close', 'close')}</div><nav class="ui-tablist" aria-label="本末分区">${enabledTabs().map(id => selectButton(id, TABS[id], state.tab, 'tab')).join('')}</nav></header>`}<main class="lt-main ui-main${state.route === 'narrative-generate' ? ' lt-summary-main ui-main--summary' : ''}" tabindex="-1">${state.route === 'narrative-generate' ? `<div data-narrative-errors ${error || value.error ? '' : 'hidden'}>${narrativeErrors()}</div>` : narrativeErrors()}${loading ? '<p class="wk-empty" role="status" aria-live="polite">正在读取本末记录…</p>' : loadFailed ? '' : content()}</main><footer class="lt-footer${state.route === 'narrative-generate' || selectingItems() ? ' ui-action-footer' : ''}">${state.route === 'narrative-generate' ? narrativeFooter() : selectingItems() ? itemSelectionFooter() : draft ? formActions() : mainNavigation({policy: policy(), current: 'benmo', actions: {memory: 'area', time: 'area', workshop: 'area', benmo: 'area', settings: 'area'}, attributes: Object.fromEntries(['memory', 'time', 'workshop', 'benmo', 'settings'].map(area => [area, `data-id="${area}"`]))})}</footer>${dialog ? `<div class="wk-dialog" role="dialog" aria-modal="true" aria-label="确认操作"><div class="wk-dialog-box"><p>${esc(dialog.pending ? '正在处理，请稍候…' : dialog.text)}</p>${(dialog.details ?? []).map(item => `<section class="section"><label class="ui-field"><span>后台新内容</span><textarea class="lt-textarea" rows="3" readonly aria-label="后台${esc(item.label)}">${esc(item.latest)}</textarea></label><label class="ui-field"><span>你的草稿</span><textarea class="lt-textarea" rows="3" readonly aria-label="草稿${esc(item.label)}">${esc(item.local)}</textarea></label></section>`).join('')}<div class="wk-dialog-actions">${button(dialog.cancelLabel ?? '取消', 'cancel-dialog', dialog.pending ? 'disabled' : '')}${button(dialog.pending ? '处理中…' : dialog.confirmLabel ?? '确认', 'confirm-dialog', dialog.pending ? 'disabled aria-busy="true"' : '', dialog.confirmTone ?? 'primary')}</div></div></div>` : ''}</section>`;
   // Repeated runtime receipts must not replace an unchanged surface.
   if (markup !== renderedMarkup || surfacePatched) { replaceSurfaceMarkup(app, markup, renderedMarkup); renderedMarkup = markup; surfacePatched = false; }
     const main = app.querySelector('.lt-main');
@@ -664,7 +690,7 @@ export async function mountBenmoView({container: app, controller, availability =
   function leave(action) { if (dirty()) confirm('放弃未保存的修改？', action, {cancelLabel: '继续编辑', confirmLabel: '放弃修改'}); else action(); }
   function clearDraft() { draft = baseline = original = null; narrativeRecovery = narrativeDraftTarget = null; }
   function goBack() {
-    remember(); epoch++; dialog = null;
+    remember(); epoch++; dialog = null; clearItemSelection();
     if (draft) { state.route = returnRoute; if (returnRoute === 'list') state.selected = state.selections[state.kind] ?? null; clearDraft(); }
     else state.route = 'list';
     render();
@@ -675,7 +701,7 @@ export async function mountBenmoView({container: app, controller, availability =
   function navigate(area) {
     const available = policy();
     if (area === 'benmo' || !['memory', 'time', 'workshop', 'settings'].includes(area) || (area !== 'settings' && !available[area])) return;
-    const snapshot = snapshotNavigation(); epoch++; state.route = snapshot.route; clearDraft(); dialog = null;
+    const snapshot = snapshotNavigation(); clearItemSelection(); epoch++; state.route = snapshot.route; clearDraft(); dialog = null;
     onNavigate(area, snapshot);
   }
   function makeDraft(record, kind = state.kind) {
@@ -770,6 +796,15 @@ export async function mountBenmoView({container: app, controller, availability =
     if (!disposed) { apply(next);if (!suspended && epoch === operationEpoch) { remember();render(); } }
   }
   app.addEventListener('change', event => {
+    const itemId = event.target?.dataset?.itemSelection;
+    if (itemId !== undefined) {
+      if (!selectingItems() || disposed || suspended || dialog || itemSelectionBlocked() || event.target.disabled) return;
+      const row = records('item').find(record => record.id === itemId);
+      if (!row) return;
+      remember();
+      if (event.target.checked) itemSelection.set(itemId, clone(row)); else itemSelection.delete(itemId);
+      render(); return;
+    }
     if (event.target?.dataset?.narrativeSource !== undefined) {
       if (state.route !== 'narrative-settings' || configBlocked() || acting || composing || disposed || suspended || draft.autoSource === 'cumulative' || !['memory','original'].includes(event.target.value)) return;
       remember(); draft.readMemory = event.target.value === 'memory'; draft.readOriginal = !draft.readMemory; render(); return;
@@ -813,6 +848,9 @@ export async function mountBenmoView({container: app, controller, availability =
       node.textContent = acting ? '保存中…' : '保存';
     }
     syncRevalidationControls();
+    for (const node of app.querySelectorAll('[data-item-selection],[data-action="select-items"],[data-action="select-all-items"],[data-action="delete-items"]')) {
+      node.disabled = itemSelectionBlocked() || (node.dataset.action === 'delete-items' && !itemSelection.size) || (node.dataset.action === 'select-all-items' && !records('item').length);
+    }
   }
   app.addEventListener('click', async event => {
     const control = event.target.closest('[data-action]');
@@ -833,11 +871,11 @@ export async function mountBenmoView({container: app, controller, availability =
         await pending.action(); if (disposed) return; if (dialog === pending) dialog = null; render(); return;
       }
       if (action === 'back' || action === 'cancel') { if (action === 'cancel') leave(goBack); else back(); return; }
-      if (action === 'close') { leave(() => { epoch++; clearDraft(); dialog = null; suspended = true; app.inert = true; stopSummaryVisibility(); onClose(); }); return; }
+      if (action === 'close') { leave(() => { clearItemSelection(); epoch++; clearDraft(); dialog = null; suspended = true; app.inert = true; stopSummaryVisibility(); onClose(); }); return; }
       if (action === 'area') { leave(() => navigate(id)); return; }
-      if (action === 'reload') { acting = ownsAction = true; remember(); const token = epoch; loading = !draft; loadFailed = false; error = ''; render(); try { const next = await readValue(true); if (!disposed && token === epoch) { remember(); apply(next); invalidated = false; recoverNarrativeDraft(); } } catch (failure) { if (!disposed && token === epoch) { loadFailed = true; throw failure; } } finally { loading = false; if (!disposed && token === epoch) render(); } return; }
-      if (action === 'tab' && enabledTabs().includes(id)) { leave(() => { remember(); epoch++; state.tab = id; state.route = 'list'; clearDraft(); if(!revalidating&&controller.snapshot)apply(controller.snapshot()); render(); }); return; }
-      if (action === 'kind' && enabledKinds().includes(id)) { leave(() => { remember(); epoch++; state.kind = id; state.route = 'list'; state.selected = state.selections[id] ?? null; clearDraft(); if(!revalidating&&controller.snapshot)apply(controller.snapshot()); render(); }); return; }
+      if (action === 'reload') { acting = ownsAction = true; remember(); const token = epoch; loading = !draft; loadFailed = false; error = ''; render(); try { const next = await readValue(true); if (!disposed && token === epoch) { remember(); if (next && !same(value.target, next.target)) clearItemSelection(); apply(next); invalidated = false; recoverNarrativeDraft(); } } catch (failure) { if (!disposed && token === epoch) { loadFailed = true; throw failure; } } finally { loading = false; if (!disposed && token === epoch) render(); } return; }
+      if (action === 'tab' && enabledTabs().includes(id)) { leave(() => { remember(); clearItemSelection(); epoch++; state.tab = id; state.route = 'list'; clearDraft(); if(!revalidating&&controller.snapshot)apply(controller.snapshot()); render(); }); return; }
+      if (action === 'kind' && enabledKinds().includes(id)) { leave(() => { remember(); clearItemSelection(); epoch++; state.kind = id; state.route = 'list'; state.selected = state.selections[id] ?? null; clearDraft(); if(!revalidating&&controller.snapshot)apply(controller.snapshot()); render(); }); return; }
       if (action === 'narrative-cleaning' && state.route === 'narrative-settings' && onOpenCleaning) { remember(); clearNarrativePreview(); await onOpenCleaning(); return; }
       if (action === 'narrative-preview-tab' && ['memory','original','materials','prompt'].includes(id)) { remember(); generationPreview.view(id); render(); return; }
       if (action === 'preview-narrative' && state.route === 'narrative-generate' && !previewBlocked() && !previewState.previewBusy) {
@@ -913,6 +951,41 @@ export async function mountBenmoView({container: app, controller, availability =
       if (action === 'start-backfill' && state.kind === 'summary') { await startBackfill();return; }
       if (action === 'stop-backfill' && state.kind === 'summary') { await stopBackfill();return; }
       if (action === 'generate' && state.kind === 'summary') { await generate(Number(id)); return; }
+      if (action === 'select-items' && state.tab === 'records' && state.kind === 'item' && state.route === 'list' && !itemSelectionBlocked() && records('item').length) {
+        remember(); const scroll = state.scrolls[context()];
+        epoch++; state.route = 'select-items'; state.scrolls[context()] = scroll; error = ''; render();
+        app.querySelector('[data-action="select-all-items"]')?.focus({preventScroll:true});
+        return;
+      }
+      if (action === 'select-all-items' && selectingItems() && !itemSelectionBlocked()) {
+        remember(); const rows = records('item'), allSelected = rows.length === itemSelection.size;
+        itemSelection.clear();
+        if (!allSelected) for (const row of rows) itemSelection.set(row.id, clone(row));
+        render(); return;
+      }
+      if (action === 'delete-items' && selectingItems() && !itemSelectionBlocked() && itemSelection.size) {
+        const selected = [...itemSelection.values()], target = clone(value.target), token = epoch;
+        const ids = selected.map(row => row.id);
+        const names = selected.slice(0, 5).map(row => {
+          const name = [...String(row.name)];
+          return `“${name.slice(0, 40).join('')}${name.length > 40 ? '…' : ''}”`;
+        }).join('、');
+        confirm(`删除所选的 ${ids.length} 件物品？${names}${ids.length > 5 ? '等' : ''}`, async () => {
+          const current = controller.snapshot?.() ?? value;
+          const latest = new Map(records('item', current).map(row => [row.id, row]));
+          if (blocked() || revalidating || current.writeBlocked || epoch !== token || !same(target, current.target) || selected.some(row => !same(row, latest.get(row.id)))) {
+            throw new Error('所选物品或聊天已变化，请核对后再删除');
+          }
+          let next;
+          try { next = await controller.deleteItems(ids); }
+          catch (failure) { throw new Error(`删除未完成。${failure?.message ?? '请重试'}`); }
+          if (disposed || suspended || epoch !== token) return;
+          apply(next);
+          if (ids.includes(state.selections.item)) { state.selected = null; state.selections.item = null; }
+          clearItemSelection(); render(); toast(`已删除 ${ids.length} 件物品`);
+        }, {confirmTone:'danger', confirmLabel:'确认删除'});
+        return;
+      }
       if (action === 'detail') {
         if (!records().some(row => row.id === id)) return;
         remember(); epoch++; state.selected = id; state.selections[state.kind] = id; state.route = 'detail'; state.scrolls[context()] = 0; render(); return;
@@ -994,6 +1067,7 @@ export async function mountBenmoView({container: app, controller, availability =
     const livePreview = next.narrative?.requestPreview && ['running','paused','failed'].includes(next.narrative?.run?.status);
     if ((previewState.preview || previewState.previewBusy) && (!same(value.target,next.target) || !livePreview && !same(value.narrative?.narrative,next.narrative?.narrative) || (previewState.preview && next.narrative && Object.hasOwn(next.narrative,'requestPreview') && !next.narrative.requestPreview))) clearNarrativePreview();
     if (previewState.previewOpen && next.narrative?.requestPreview && ['running','paused','failed'].includes(next.narrative?.run?.status)) previewState.preview = clone(next.narrative.requestPreview);
+    if (!same(value.target, next.target) || next.policy?.item === false) clearItemSelection();
     value = next;
     reconcileGenerating();
     reconcileBackfill();
@@ -1029,17 +1103,17 @@ export async function mountBenmoView({container: app, controller, availability =
     blocking() { return acting || dirty() || !!dialog; },
     snapshotNavigation,
     refreshAvailability() { if (JSON.stringify(policy()) !== renderedPolicy || externalPolicy().transient) { remember(); if (generationDraftVisible() && policy()[state.tab]) syncNarrativeDraft({receipt:true}); else render(); } },
-    invalidate(message) { remember(); clearNarrativePreview(); epoch++; invalidated = true; error = message; value = {...value, writeBlocked: true}; render(); },
-    suspend() { if (disposed || suspended) return; remember(); clearNarrativePreview(); suspended = true; epoch++; app.inert = true; stopSummaryVisibility(); },
-    loading() { if (disposed) return; remember(); loading = true; loadFailed = false; error = ''; suspended = false; app.inert = false; render(); },
-    fail(failure) { if (disposed) return; loading = false; loadFailed = true; error = failure?.message || '读取未完成，请重试'; suspended = false; app.inert = false; render(); },
+    invalidate(message) { remember(); clearNarrativePreview(); clearItemSelection(); epoch++; invalidated = true; error = message; value = {...value, writeBlocked: true}; render(); },
+    suspend() { if (disposed || suspended) return; remember(); clearNarrativePreview(); clearItemSelection(); suspended = true; epoch++; app.inert = true; stopSummaryVisibility(); },
+    loading() { if (disposed) return; remember(); clearItemSelection(); loading = true; loadFailed = false; error = ''; suspended = false; app.inert = false; render(); },
+    fail(failure) { if (disposed) return; clearItemSelection(); loading = false; loadFailed = true; error = failure?.message || '读取未完成，请重试'; suspended = false; app.inert = false; render(); },
     failed() { return loadFailed; },
     resume(next, {kind,checking=false} = {}) {
       if (disposed) return;
       remember(); restoreRevalidationControls(); revalidating=checking;
       const priorRoute=state.route, priorTab=state.tab, priorKind=state.kind, wasUnavailable=loading||loadFailed;
-      if (next) { apply(next); invalidated=false; }
-      if (kind && Object.hasOwn(KINDS,kind) && policy()[kind] && !draft && (state.tab!=='records'||state.kind!==kind)) { state.tab='records'; state.kind=kind; state.route='list'; state.selected=state.selections[kind]??null; }
+      if (next) { if (!same(value.target, next.target)) clearItemSelection(); apply(next); invalidated=false; }
+      if (kind && Object.hasOwn(KINDS,kind) && policy()[kind] && !draft && (state.tab!=='records'||state.kind!==kind)) { clearItemSelection(); state.tab='records'; state.kind=kind; state.route='list'; state.selected=state.selections[kind]??null; }
       loading=false; loadFailed=false; suspended=false; app.inert=false;
       if (!wasUnavailable && priorRoute===state.route && priorTab===state.tab && priorKind===state.kind && JSON.stringify(policy())===renderedPolicy && (checking||draft)) { syncWriteControls(); return; }
       render();

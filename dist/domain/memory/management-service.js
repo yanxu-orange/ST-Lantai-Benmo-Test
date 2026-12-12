@@ -1,4 +1,6 @@
 import { blankEvent, validateEvent } from './model.js';
+import { detailAliasKey } from '../../shared/detail-alias.js';
+import { resolveEventGeneration } from '../../shared/settings/event-libraries.js';
 import { sameTarget, mergeRanges, mergeParticipants } from './repository.js';
 import { parseStoryDate } from './timeline.js';
 import { compareTimeValues, parseStoryTimePoint } from '../recall/narrative-time.js';
@@ -66,12 +68,16 @@ function directlyMergedEvent(events,id,ranges,detailIds,uuid){
  const details=new Map();
  for(const {detailWords} of events)for(const term of detailWords){
   const word=term.word.trim();
-  if(!details.has(word))details.set(word,new Set());
-  for(const alias of term.aliases)if(alias!==word)details.get(word).add(alias);
+  if(!details.has(word))details.set(word,new Map());
+  const aliases=details.get(word),parentKey=detailAliasKey(word);
+  for(const alias of term.aliases){
+   const key=detailAliasKey(alias);
+   if(key!==parentKey&&!aliases.has(key))aliases.set(key,alias);
+  }
  }
  const detailWords=[...details].map(([word,aliases])=>{
   if(!detailIds.has(word))detailIds.set(word,uuid());
-  return {id:detailIds.get(word),word,aliases:[...aliases]};
+  return {id:detailIds.get(word),word,aliases:[...aliases.values()]};
  });
  return validateEvent({
   ...blankEvent(id),
@@ -104,9 +110,9 @@ export function createMemoryManagementService({repository,manager,provider,getGe
   });
  }
  manager.subscribe(releaseTerminal);
- const readSettings=()=>generationSettings(getGenerationSettings());
+ const readSettings=(ids,generation=getGenerationSettings())=>generationSettings(resolveEventGeneration(generation,ids??null));
  function targetCurrent(snapshot,target) {
-  try{return sameTarget(target,repository.captureTarget())&&(!snapshot.settings||equalData(readSettings(),snapshot.settings));}catch{return false;}
+  try{return sameTarget(target,repository.captureTarget())&&(!snapshot.settings||equalData(readSettings(snapshot.selection.eventLibraryIds),snapshot.settings));}catch{return false;}
  }
  function sourcesCurrent(snapshot,target) {
   try {
@@ -146,7 +152,8 @@ export function createMemoryManagementService({repository,manager,provider,getGe
  return {
   async rebuildKeywords(ids) {
    const operationProof=control?.capture();if(control&&!control.allowed())throw new Error('功能已关闭');
-   const settings=readSettings(),target=repository.captureTarget(),selection=await repository.captureSelection(target,ids),detailIds=new Map(),snapshot={kind:'keywords',settings,selection,sourceMode:'memories',ranges:[],original:null};
+   const generation=getGenerationSettings(),target=repository.captureTarget(),selection=await repository.captureSelection(target,ids,{includeEventLibraryIds:true});
+   const settings=readSettings(selection.eventLibraryIds,generation),detailIds=new Map(),snapshot={kind:'keywords',settings,selection,sourceMode:'memories',ranges:[],original:null};
    if(control&&!control.matches(operationProof))throw new Error('功能开关已变化，请重新开始');
    return start(snapshot,async ctx=>{
     const data=await requestIndexes(ctx,ctx.snapshot.selection.events,ctx.snapshot),results=indexesToResults(data,ctx.snapshot.selection.events,detailIds);
@@ -157,7 +164,9 @@ export function createMemoryManagementService({repository,manager,provider,getGe
   async merge(ids,{sourceMode}={}) {
    const operationProof=control?.capture();if(control&&!control.allowed())throw new Error('功能已关闭');
    if(!['original','memories','direct'].includes(sourceMode))throw new Error('请选择合并方式');
-   const settings=sourceMode==='direct'?null:readSettings(),target=repository.captureTarget(),selection=await repository.captureSelection(target,ids);
+   const useAi=sourceMode!=='direct',generation=useAi?getGenerationSettings():null;
+   const target=repository.captureTarget(),selection=await repository.captureSelection(target,ids,{includeEventLibraryIds:useAi});
+   const settings=useAi?readSettings(selection.eventLibraryIds,generation):null;
    if(selection.events.length<2||selection.events.some(event=>event.mergedFrom))throw new Error('合并至少需要两条未合并的活动记忆');
    const ranges=mergeRanges(selection.events.flatMap(event=>event.sources));
    if(sourceMode==='original'&&(!ranges.length||typeof getOriginalSnapshot!=='function'))throw new Error('当前记忆缺少可确认的原文来源');

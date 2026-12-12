@@ -1,5 +1,6 @@
-import { SUMMARY_PROMPT_GROUPS, hasCustomSummaryFieldRules, migrateSummaryPromptOverrides } from '../../shared/settings/summary-prompts.js';
+import { DETAIL_ALIAS_FORMAT, SUMMARY_PROMPT_GROUPS, hasCustomSummaryFieldRules, migrateSummaryPromptOverrides } from '../../shared/settings/summary-prompts.js';
 import { INDEX_SCHEMA } from '../memory/management-prompt-defaults.js';
+import { indexExamples } from '../../shared/settings/index-examples.js';
 import { fixedFacts } from '../memory/management-prompts.js';
 import { summarySchema } from './candidates.js';
 import { bindPromptNames } from '../latest/requests.js';
@@ -31,11 +32,12 @@ function formatContent(stage,schema=stageSchema(stage)) {
   if(Object.hasOwn(fields,'locationAliases'))rules.push('locationAliases 为本条 locations 的对应名称数组，每项含 parentLocation 和 aliases；无对应名称用 []。');
   if(Object.hasOwn(fields,'classificationTags'))rules.push('classificationTags 固定为空数组。');
   if(Object.hasOwn(fields,'draftId'))rules.push('每个输入 draftId 恰好出现一次，并按输入顺序返回。');
-  if(Object.hasOwn(fields,'detailAliases'))rules.push('检索简称为父细节词中的连续汉字或数字片段，不能等于完整父词。');
+  if(Object.hasOwn(fields,'detailAliases'))rules.push(DETAIL_ALIAS_FORMAT);
   if(Object.hasOwn(fields,'eventKeywords'))rules.push('事件词仅可来自本次可用词表。');
   return rules.join('')+'\n'+JSON.stringify(schema.value,null,2);
 }
 function readonlyContent(item,{stage,source,events,settings}) {
+  if(item.kind==='examples')return indexExamples(stage,settings);
   if(item.kind==='source')return source?JSON.stringify(summarySourcePayload(source),null,2):'尚未选择本次资料';
   if(item.kind==='drafts')return events?JSON.stringify(summaryDraftPayload(events,stage),null,2):'尚待生成';
   if(item.kind==='words')return settings?JSON.stringify(eventWordPayload(settings),null,2):'尚未读取事件词库';
@@ -92,7 +94,9 @@ export function buildSummaryRequest(stage,{source,events=[],settings,tracking=nu
       }
       if(item.key===editableKeys[stage][0])custom('after');continue;
     }
-    add(item.name,item.kind==='format'?'system':'user',batchTracking&&item.kind==='format'?formatContent(stage,schema):readonlyContent(item,{stage,source,events,settings}),true,item.key);
+    const content=batchTracking&&item.kind==='format'?formatContent(stage,schema):readonlyContent(item,{stage,source,events,settings});
+    if(item.kind==='examples'&&!content)continue;
+    add(item.name,item.kind==='format'||item.kind==='examples'?'system':'user',content,true,item.key);
   }
   return {task:`event.summary.${stage}`,jsonSchema:schema,messages:parts.map(({role,content})=>({role,content})),previewParts:parts,title:names[stage]};
 }

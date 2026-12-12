@@ -196,7 +196,33 @@ export function prepareDetailQuerySurface(queryFragment) {
         if (form.raw === model.parentDetail.trim()) return 'identifier-exact';
         return form.display !== form.raw ? 'identifier-nfkc-variant' : 'identifier-safe-variant';
     };
-    return Object.freeze({display, folded,
+    // Match only explicit aliases. Keep offsets on the same UTF-16 surface as
+    // ordinary detail witnesses, even when the user's spelling contains spaces.
+    let compact, offsets;
+    function matchAlias(key) {
+        if (compact === undefined) {
+            compact = folded;
+            if (/[a-z0-9] [a-z0-9]/.test(folded)) {
+                offsets = [];
+                for (let i = 0; i < folded.length; i++) {
+                    if (folded[i] === ' ' && /[a-z0-9]/.test(folded[i - 1])
+                        && /[a-z0-9]/.test(folded[i + 1])) continue;
+                    offsets.push(i);
+                }
+                compact = offsets.map(index => folded[index]).join('');
+            }
+        }
+        for (let at = compact.indexOf(key); at !== -1; at = compact.indexOf(key, at + 1)) {
+            const start = offsets ? offsets[at] : at;
+            const end = offsets ? offsets[at + key.length - 1] + 1 : at + key.length;
+            if (identityContinuation(key[0]) && identityContinuation(before(folded, start))) continue;
+            if (identityContinuation(key.at(-1)) && identityContinuation(after(folded, end))) continue;
+            return { normalizedQuery: folded, coordinateSystem: 'normalized-query-utf16',
+                usedComponents: [component('explicit-alias', { value: folded.slice(start, end), start, end })] };
+        }
+        return null;
+    }
+    return Object.freeze({display, folded, matchAlias,
         match: model => matchPreparedDetailQuerySurface(model, queryFragment, display, folded, classifyIdentifier)});
 }
 export function matchDetailQuerySurface(model, queryFragment) {
@@ -251,7 +277,13 @@ function matchPreparedDetailQuerySurface(model, queryFragment, display, folded =
         if (tokens.some(token => token.value.replace('.', '') === c.number.replace('.', ''))) return result(false, 'measurement-scale-conflict');
         return result(false, 'numeric-identity-conflict');
     }
-    const full = fullOccurrence(text, model.normalized);
+    let full = fullOccurrence(text, model.normalized);
+    // A stored book title can also be mentioned bare. Keep the original detail,
+    // query offsets and parent identity even when the delimiters are omitted.
+    if (!full && model.normalized.startsWith('《')) {
+        const title = /^《([^《》]+)》$/u.exec(model.normalized)?.[1].trim();
+        if (title) full = fullOccurrence(text, title);
+    }
     if (full) return result(true, 'full-detail', [component('full-detail', full)]);
     if (model.ruleFamily !== 'bound-text-number') return result(false, 'full-detail-absent');
 

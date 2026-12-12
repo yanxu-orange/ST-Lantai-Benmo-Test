@@ -1,15 +1,17 @@
 import {assertSummaryNarrativeContinuation} from '../../domain/summary/data.js';
+import {effectiveBatchRanges} from '../../domain/summary/source-positions.js';
 import {captureSingleCharacterCard} from './character-card.js';
 import {recordNarrativeManual} from '../../domain/narrative/rollback.js';
 import {compactNarrativePool, resolveNarrativeSource, importNarrativeSource, importNarrativeProgress, semanticProgress, semanticLatest} from '../../domain/narrative/source-pool.js';
 import {createBackgroundTaskManager} from '../../shared/runtime/background-tasks.js';
 import {sameTarget} from '../../domain/memory/repository.js';
+import {diagnosticFingerprint} from '../../domain/memory/diagnostics.js';
 import {sourceFingerprint,durableSourceMessages,storedSourceMessages} from '../../domain/summary/source.js';
 import {matchesStoredNarrativeSource,narrativeMemoryRows} from '../../domain/narrative/core.js';
 import {prepareNarrativeBatch,projectNarrativeBatchBase} from './narrative-preparation.js';
 import {emptyNarrative,narrativeOf,assertNarrative,applyNarrativeResponse,reconcileNarrativeSource,narrativeHighWater,narrativeJointBudget,narrativeBatchSourceChoice,recordNarrativeGeneration} from '../../domain/narrative/data.js';
 import {matchesNarrativeSource,matchesNarrativeMemory,projectNarrativeMemory} from '../../domain/narrative/source.js';
-import {parseCombinedNarrativeResponse} from '../../domain/narrative/requests.js';
+import {buildCombinedNarrativeRequest,parseCombinedNarrativeResponse} from '../../domain/narrative/requests.js';
 import {DEFAULT_NARRATIVE_PROMPTS,NARRATIVE_OUTLINE_INJECTION,narrativeSelfInjection} from '../../domain/narrative/prompts.js';
 
 export const NARRATIVE_PROMPT_KEYS=Object.freeze({outline:'lantai_benmo_narrative_0_outline',self:'lantai_benmo_narrative_1_self'});
@@ -32,6 +34,42 @@ const materialPreferences=(domain,selected)=>selected.map(kind=>{const p=domain.
 const semanticReview=(review,owner)=>review?{...review,progress:Object.fromEntries(review.kinds.map(kind=>[kind,semanticProgress(review.progress[kind],owner)]))}:review;
 const durableGeneration=value=>Object.fromEntries(Object.entries(value).filter(([key])=>!['epoch','generationEpoch'].includes(key)));
 
+function diagnosticEntries(kind,rows){
+  const entry=({id,text,sources},characterId)=>({id,text,...(characterId?{characterId}:{}),
+    ...(sources?.length===1?{startFloor:sources[0].start,endFloor:sources[0].end}:sources?.length>1?{sources}:{})});
+  return kind==='self'?rows.flatMap(character=>character.entries.map(row=>entry(row,character.id))):rows.map(row=>entry(row));
+}
+function diagnosticPromptVersion(tasks){
+  const template=buildCombinedNarrativeRequest(tasks.map(({kind,preferences,materials})=>({
+    kind,preferences:{prompt:preferences.prompt,editableEntries:preferences.editableEntries,
+      characters:[{id:'[character-id]',name:'[character-name]'}]},
+    source:{requestedRange:{start:0,end:1}},
+    materials:{background:{initialCharacter:materials.background.initialCharacter?{name:'[character-name]'}:null,supplement:''},
+      previous:[],memory:[],original:[]},
+  })));
+  return diagnosticFingerprint(template.previewParts.filter(part=>part.role==='system').map(part=>[part.key,part.content]));
+}
+function groupedSummaryAt(summary,endFloor,selected){
+  return summary?.batches?.some(batch=>{
+    const cadence=batch.narrativeCadence;
+    return batch.sourceType==='auto'&&cadence?.every>1&&cadence.index===cadence.every&&selected.every(kind=>cadence.kinds.includes(kind))
+      && effectiveBatchRanges(batch,summary)?.actualRange.end===endFloor;
+  })===true;
+}
+function diagnosticTrigger(active){
+  if(active.summaryContinuation)return `summary-${active.summaryContinuation.mode}`;
+  if(active.summarySource==='cumulative')return 'cumulative';
+  if(active.groupedSummary)return 'summary-grouped';
+  if(active.summary)return 'summary';
+  if(active.regenerateLatest)return 'regenerate';
+  return active.restart?'rebuild':'manual';
+}
+function diagnosticFailure(error,taskStatus){
+  if(error.code==='COMMIT_UNCONFIRMED')return 'unconfirmed';
+  if(error.code==='NARRATIVE_CANCELLED'||taskStatus==='cancelled'||taskStatus==='stale')return 'cancelled';
+  return 'failed';
+}
+
 // A host generateRaw/tokenizer promise can ignore AbortSignal indefinitely.
 // Settle our logical task on cancellation so the existing queue advances; the
 // abandoned host promise remains observed and never regains write authority.
@@ -49,7 +87,7 @@ function abortable(start,signal){
 
 // Summary commits own automatic generation. Foreground replies only invalidate
 // stale work and injection; they never start independent narrative API calls.
-export function createNarrativeRuntime({repository,adapter,settings,provider,getGenerationSettings,getContext,getControls,captureSource,getSummaryActive,manager=createBackgroundTaskManager()}={}) {
+export function createNarrativeRuntime({repository,adapter,settings,provider,getGenerationSettings,getContext,getControls,captureSource,getSummaryActive,memoryDiagnostics,manager=createBackgroundTaskManager()}={}) {
   const continuationAuthorizations=new Map();
   let disposed=false,target=null,lastTarget=null,selection=null,serial=0,readSerial=0,injectionSerial=0,mutationTail=Promise.resolve();
   let receipt=null,foregroundEnded=false,foregroundStopped=false,foregroundType=null,foregroundActive=false,quietDepth=0;
@@ -62,6 +100,29 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
   const source=t=>(captureSource??adapter.captureSummarySource?.bind(adapter))(t);
   const generation=()=>getGenerationSettings?.()??settings?.captureEventGeneration?.().generation??{epoch:0,summaryCleaning:{rules:[]}};
   const durableConfig=config=>({generation:durableGeneration(config),ai:settings?.captureAi?.()?.ai??null});
+  function startDiagnostics(active,range,selected,domain,{status='running',summary}={}){
+    try{
+      if(!memoryDiagnostics?.enabled(active.target))return null;
+      const groupedSummary=active.groupedSummary??(active.summarySource==='event'&&groupedSummaryAt(summary,range.endFloor,active.kinds));
+      const trigger=diagnosticTrigger({...active,groupedSummary});
+      return new Map(selected.map(kind=>[kind,memoryDiagnostics.startNarrative(active.target,{
+        kind,...range,pairId:active.pairId,trigger,
+        source:narrativeBatchSourceChoice(domain.preferences,active.kinds,active),status,
+        floors:[],memoryIds:[],model:null,promptVersion:null,
+        before:diagnosticEntries(kind,domain[kind]),candidate:null,after:null,
+      })]));
+    }catch{return null;}
+  }
+  function updateDiagnostic(updates,kind,patch){
+    try{updates?.get(kind)?.(patch());}catch{/* Diagnostics cannot change the batch outcome. */}
+  }
+  function reviewDiagnostics(active,review){
+    if(active.diagnosticUpdates)return active.diagnosticUpdates;
+    try{
+      if(!memoryDiagnostics?.enabled(active.target))return null;
+      return new Map(review.kinds.map(kind=>[kind,memoryDiagnostics.resumeNarrative(active.target,{pairId:review.pairId,kind})]));
+    }catch{return null;}
+  }
   const snapshot=()=>clone({...state,requestPreview:currentRequestPreview&&previewGuard?.()?currentRequestPreview:null,preferencesWriteBlocked:unconfirmed||!target||!current(target),writeBlocked:state.writeBlocked||unconfirmed||controls()?.allowed('enabled')!==true});
   const notify=()=>{for(const listener of listeners)try{listener(snapshot());}catch{/* Display observers cannot change task ownership. */}};
   const categoryStatus=(kind,patch)=>{state={...state,[kind]:{...state[kind],...patch}};notify();};
@@ -296,7 +357,10 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
     if(!authorized())throw new Error('聊天或功能开关已变化，生成已停止');
     const proofs=authority.filter(({kind})=>allowed(kind)&&(!active.summary||(captured.narrative.preferences[kind].autoSource??'event')===(active.summarySource??'event'))&&(!options.only||options.only.includes(kind))&&(active.restart||active.regenerateLatest||active.manualRange||(active.summary?narrativeHighWater(captured.narrative,kind):(projectedAtStart.progress[kind]?.lastProcessedFloor??-1))<range.endFloor));
     if(active.summaryContinuation){const choice=active.summaryContinuation;if(!continuationAuthorized(choice))throw new Error('本次自述与大纲授权已失效，请跳过后重新确认');const required=options.only??active.kinds;if(required.some(kind=>!allowed(kind)||(inputsAtStart.captured.narrative.preferences[kind].autoSource??'event')!=='event'))throw new Error('本次自述与大纲功能或来源已变化，请跳过后重新确认');if(!sameTarget(choice.target,t)||!equal(choice.range,{start:range.startFloor,end:range.endFloor}))throw new Error('本次自述与大纲替换范围已变化，请跳过后重新确认');for(const {kind} of proofs)if(await summaryContinuationDigest(inputsAtStart.captured.narrative,kind)!==choice.base[kind])throw new Error('原自述与大纲已变化，请跳过本批后重新确认替换');if(!authorized())throw new Error('聊天或功能开关已变化，生成已停止');}
-    if(!proofs.length){active.index++;await persistCheckpoint(active);return;}
+    if(!proofs.length){
+      startDiagnostics(active,range,options.only??active.kinds,inputsAtStart.captured.narrative,{status:'skipped',summary:root.summary});
+      active.index++;await persistCheckpoint(active);return;
+    }
     if(active.summarySnapshot&&!matchesStoredNarrativeSource(active.summarySnapshot,raw,active))throw new Error('已保存总结的原文来源已变化，请跳过本批');
     const durable=active.reviewBeforeCommit&&!active.summary,bind=durable?digest:async()=>null;
     const config=clone(generation()),usesCard=active.kinds.includes('self')&&captured.narrative.preferences.self.readCard,card=usesCard?cardSnapshot():null,tasks=[];
@@ -311,6 +375,8 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
       return tasks.every(task=>matchesNarrativeSource(task.source,currentRaw)&&(events===null||matchesNarrativeMemory(task,events)));
     }catch{return false;}};
     active.failedKinds=proofs.map(row=>row.kind);active.stage='preparing';publishRun();
+    const diagnostics=startDiagnostics(active,range,active.failedKinds,inputsAtStart.captured.narrative,{summary:root.summary});
+    active.diagnosticUpdates=diagnostics;
     for(const {kind} of proofs)categoryStatus(kind,{status:'running',error:'',addedCount:null,changedCount:null});
     const owner=launchTask(active,proofs,async ctx=>{
       signal=ctx.signal;
@@ -322,7 +388,25 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
       for(const task of tasks)categoryStatus(task.kind,{materialReport:clone(task.usage)});
       active.stage='generating';publishRun();
       // The material reserve estimates returned prose, not a model's reasoning allowance.
-      const output=await abortable(()=>provider.generateText({...request,signal,isCurrent:valid}),signal);
+      const output=await abortable(()=>{
+        const diagnosticHooks={};
+        if(diagnostics){
+          let promptVersion=null;
+          try{promptVersion=diagnosticPromptVersion(tasks);}catch{/* Keep generation available if the version cannot be built. */}
+          for(const task of tasks)updateDiagnostic(diagnostics,task.kind,()=>({
+            promptVersion,
+            source:task.materials.original.length?'original':'memory',
+            startFloor:task.source.requestedRange.start,endFloor:task.source.requestedRange.end,
+            floors:task.materials.original.map(row=>row.floor),memoryIds:task.memorySnapshot.map(row=>row.id),
+          }));
+          const updateModel=model=>{
+            if(model)for(const task of tasks)updateDiagnostic(diagnostics,task.kind,()=>({model}));
+          };
+          diagnosticHooks.onDispatch=({model})=>updateModel(model);
+          diagnosticHooks.onResponseModel=updateModel;
+        }
+        return provider.generateText({...request,signal,isCurrent:valid,...diagnosticHooks});
+      },signal);
       if(!valid())throw new Error('材料、设置或聊天已变化，生成已停止');
       const responses=parseCombinedNarrativeResponse(output.text,proofs.map(row=>row.kind)),errors=[];
       active.stage='saving';publishRun();
@@ -336,7 +420,11 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
           const applied=applyNarrativeResponse(prepared.projected,task,responses[kind],source(t),{events:projectNarrativeMemory(latestRoot,source(t))});
           results[kind]=applied[kind];progress[kind]=importNarrativeProgress(active,applied.progress[kind],applied);
           categories[kind]={...(durable&&kind==='self'?{targets:roleTargets(captured.narrative.preferences[kind],kind)}:{}),preferences:await bind(roleTargets(captured.narrative.preferences[kind],kind)),entries:await bind(latest.narrative[kind]),progress:null,latestGeneration:null,memory:null,memoryIds:[],readMemory:false};
-        }catch(error){errors.push(error.message);categoryStatus(kind,{status:'failed',error:error.message});}
+          updateDiagnostic(diagnostics,kind,()=>({candidate:diagnosticEntries(kind,applied[kind])}));
+        }catch(error){
+          updateDiagnostic(diagnostics,kind,()=>({status:'failed'}));
+          errors.push(error.message);categoryStatus(kind,{status:'failed',error:error.message});
+        }
       }
       if(durable&&errors.length)throw new Error(errors[0]);
       owner.selection=latest;
@@ -347,7 +435,11 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
         active.review=review;active.status='awaiting-review';active.stage='awaiting-review';reviewGuards={active,valid};
         try{const saved=await repository.updateNarrative(t,latest,checkpointDomain(latest.narrative,active),{isCurrent:valid,requireConfirmation:true});adopt(t,saved.selection);}
         catch(error){active.review=null;compactActiveSources(active);reviewGuards=null;if(error.code==='COMMIT_UNCONFIRMED')blockWrites(error);throw error;}
-        for(const kind of review.kinds)categoryStatus(kind,{status:'awaiting-review',error:''});publishRun();
+        for(const kind of review.kinds){
+          updateDiagnostic(diagnostics,kind,()=>({status:'review'}));
+          categoryStatus(kind,{status:'awaiting-review',error:''});
+        }
+        publishRun();
       }
       return {review,errors};
       });
@@ -355,11 +447,18 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
     const result=await manager.settled(owner.id);
     if(result.status!=='awaiting-user'){
       const error=owner.error??new Error('材料、设置或聊天已变化，生成已停止');
+      const status=diagnosticFailure(error,result.status);
+      for(const kind of active.failedKinds)updateDiagnostic(diagnostics,kind,()=>({status}));
       if(current(t)&&sequenceRun===active)for(const kind of active.failedKinds)categoryStatus(kind,{status:'failed',error:error.message});
       throw error;
     }
     if(active.reviewBeforeCommit&&!active.summary)return {awaitingReview:true};
-    await commitTask(active,owner);
+    try{await commitTask(active,owner);}
+    catch(error){
+      const status=diagnosticFailure(error,manager.inspect(owner.id)?.status);
+      for(const kind of active.failedKinds)updateDiagnostic(diagnostics,kind,()=>({status}));
+      throw error;
+    }
   }
   async function restoreReviewTask(active){
     const review=active.review,proofs=review.kinds.map(kind=>proof(kind,active.target));
@@ -368,13 +467,14 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
     if(task.status!=='awaiting-user')throw owner.error??new Error('待采用任务已失效');
     return owner;
   }
-  async function drive(active,{checkpointPersisted=false}={}){
+  async function drive(active,{checkpointPersisted=false,afterCheckpoint}={}){
     if(sequencePromise)throw new Error('当前叙事批次尚未结束');
     const authority=active.kinds.filter(allowed).map(kind=>proof(kind,active.target));
     const authorized=()=>sequenceRun===active&&authority.every(matches);
     const work=(async()=>{
       active.status='running';active.error='';publishRun();
       try{if(!active.preferences){active.preferences=clone((await repository.captureNarrative(active.target)).narrative.preferences);if(!authorized())throw new Error('聊天或功能开关已变化，生成已停止');}if(!checkpointPersisted)await persistCheckpoint(active,authorized);if(!authorized())throw new Error('聊天或功能开关已变化，生成已停止');}catch(error){active.status='failed';active.error=error.message;if(error.code==='COMMIT_UNCONFIRMED')blockWrites(error);publishRun();throw error;}
+      afterCheckpoint?.();
       while(sequenceRun===active&&active.index<active.ranges.length){
         if(active.pauseRequested){active.status='paused';await persistCheckpoint(active);break;}
         const only=active.failedKinds.length?[...active.failedKinds]:null;
@@ -416,14 +516,19 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
     const range={start:startFloor,end:endFloor};if(authorization!==undefined&&!continuationAuthorized({authorization,target:t,range,kinds:active}))throw new Error('本次自述与大纲授权已失效，请重新确认');
     return {target:clone(t),range,revision:captured.narrative.revision,kinds:active,base,authorization:authorization??issueContinuationAuthorization(t,active,range),overlap:active.length>0&&Math.max(startFloor,...active.map(kind=>narrativeHighWater(captured.narrative,kind)+1))>endFloor};
   }
-  async function afterSummaryCommit({target:t,startFloor,endFloor,summarySource='event',sentFloors,narrativeContinuation}){
+  async function afterSummaryCommit({target:t,startFloor,endFloor,summarySource='event',sentFloors,narrativeContinuation,cadenceKinds}){
     if(!narrativeContinuation&&!kinds.some(allowed))return {skipped:true};
     const received=kinds.filter(allowed).map(kind=>proof(kind,t));
     const captured=await repository.captureNarrative(t);
     const choice=narrativeContinuation?assertSummaryNarrativeContinuation(narrativeContinuation):null;
     if(choice&&(summarySource!=='event'||!sameTarget(choice.target,t)||!equal(choice.range,{start:startFloor,end:endFloor})))throw new Error('本次自述与大纲选择已失效');
-    if(choice?.mode==='skip')return {skipped:true,reason:'already-processed'};
-    const active=choice&&choice.mode!=='skip'?[...choice.kinds]:kinds.filter(kind=>allowed(kind)&&(captured.narrative.preferences[kind].autoSource??'event')===summarySource);
+    if(choice?.mode==='skip'){
+      startDiagnostics({target:t,kinds:choice.kinds,summary:true,summarySource,summaryContinuation:choice},
+        {startFloor,endFloor},choice.kinds,captured.narrative,{status:'skipped'});
+      return {skipped:true,reason:'already-processed'};
+    }
+    const active=choice&&choice.mode!=='skip'?[...choice.kinds]:kinds.filter(kind=>
+      allowed(kind)&&(cadenceKinds===undefined||cadenceKinds.includes(kind))&&(captured.narrative.preferences[kind].autoSource??'event')===summarySource);
     if(!active.length)return {skipped:true};
     if(!current(t)||active.some(kind=>allowed(kind)&&!received.some(item=>item.kind===kind&&matches(item))))throw new Error('聊天已变化，生成已停止');
     if(sequencePromise||sequenceRun&&['failed','paused','awaiting-review'].includes(sequenceRun.status))throw new Error('请先处理当前叙事批次');
@@ -432,15 +537,20 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
     // exact range instead of advancing past an unsaved category.
     const sharedStart=Math.max(startFloor,...active.map(kind=>narrativeHighWater(captured.narrative,kind)+1));
     const replacing=choice?.mode==='replace'||choice?.mode==='rebuild',manualRange=choice?.mode==='append'||choice?.mode==='rebuild';
-    if(!replacing&&!manualRange&&sharedStart>endFloor)return {skipped:true,reason:'already-processed'};
+    if(!replacing&&!manualRange&&sharedStart>endFloor){
+      startDiagnostics({target:t,kinds:active,summary:true,summarySource,groupedSummary:cadenceKinds!==undefined},
+        {startFloor,endFloor},active,captured.narrative,{status:'skipped'});
+      return {skipped:true,reason:'already-processed'};
+    }
     const ranges=[{startFloor:replacing||manualRange?startFloor:sharedStart,endFloor}];
-    sequenceRun={target:clone(t),preferences:clone(captured.narrative.preferences),kinds:active,...(active.length>1?{jointBudget:narrativeJointBudget(captured.narrative)}:{}),summarySource,...(sentFloors||replacing?{...(sentFloors?{sentFloors:durableSourceMessages(sentFloors)}:{}),summarySnapshot:(()=>{const rawMessages=durableSourceMessages(source(t).messages.filter(row=>row.floor<=endFloor));return {requestedRange:{start:0,end:endFloor},rawMessages,fingerprint:sourceFingerprint(rawMessages)};})()}:{}),ranges,index:0,restart:replacing,...(replacing?{rebuildPendingKinds:[...active]}:{}),...(manualRange?{manualRange:true}:{}),...(choice&&choice.mode!=='skip'?{summaryContinuation:choice}:{}),status:'running',stage:'preparing',error:'',failedKinds:choice&&choice.mode!=='skip'?[...active]:[],pauseRequested:false,skipped:0,summary:true};
+    sequenceRun={target:clone(t),preferences:clone(captured.narrative.preferences),kinds:active,...(active.length>1?{jointBudget:narrativeJointBudget(captured.narrative)}:{}),summarySource,groupedSummary:cadenceKinds!==undefined,...(sentFloors||replacing?{...(sentFloors?{sentFloors:durableSourceMessages(sentFloors)}:{}),summarySnapshot:(()=>{const rawMessages=durableSourceMessages(source(t).messages.filter(row=>row.floor<=endFloor));return {requestedRange:{start:0,end:endFloor},rawMessages,fingerprint:sourceFingerprint(rawMessages)};})()}:{}),ranges,index:0,restart:replacing,...(replacing?{rebuildPendingKinds:[...active]}:{}),...(manualRange?{manualRange:true}:{}),...(choice&&choice.mode!=='skip'?{summaryContinuation:choice}:{}),status:'running',stage:'preparing',error:'',failedKinds:choice&&choice.mode!=='skip'?[...active]:[],pauseRequested:false,skipped:0,summary:true};
     return drive(sequenceRun);
   }
   function commitCandidate(active,review,isCurrent,options){return queueMutation(()=>writeCandidate(active,review,isCurrent,options));}
   async function writeCandidate(active,review,isCurrent,{persisted=false,expected}={}){
     if(unconfirmed)throw new Error('保存结果尚未确认，请重新读取后再操作');
     const t=active.target,proofs=review.kinds.map(kind=>proof(kind,t)),config=clone(generation()),card=review.bindings.card===null?null:cardSnapshot();
+    const diagnostics=persisted?reviewDiagnostics(active,review):active.diagnosticUpdates;
     let latest,raw,events;
     const valid=()=>{
       try{return isCurrent()&&!unconfirmed&&sequenceRun===active&&(!persisted||equal(active.review,review))&&current(t)&&proofs.every(matches)&&equal(config,generation())&&(review.bindings.card===null||equal(card,cardSnapshot()))&&(!reviewGuards||reviewGuards.active!==active||reviewGuards.valid())&&review.kinds.every(kind=>matchesStoredNarrativeSource(review.progress[kind].sourceSnapshot,source(t),active))&&(!events||typeof adapter.peekConfirmed!=='function'||review.kinds.every(kind=>{const binding=review.bindings.categories[kind];return !binding.readMemory||equal(narrativeMemoryRows(projectNarrativeMemory(adapter.peekConfirmed(t),source(t)),review.range.endFloor).filter(row=>binding.memoryIds.includes(row.id)),events[kind]);}));}catch{return false;}
@@ -469,6 +579,10 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
       let continuation=active.summaryContinuation;if(continuation&&remaining.length){const previous=continuationAuthorizations.get(continuation.authorization),authorization=crypto.randomUUID();continuationAuthorizations.set(authorization,{...previous,proofs:previous.proofs.filter(item=>remaining.includes(item.kind))});while(continuationAuthorizations.size>256)continuationAuthorizations.delete(continuationAuthorizations.keys().next().value);continuation={...continuation,authorization};}
       next.pendingRun=pendingCheckpoint({...active,...rebuilt,...(continuation?{summaryContinuation:continuation}:{}),status:remaining.length?'failed':active.status,index:active.index+(remaining.length?0:1),review:null,pairId:remaining.length?active.pairId:null,failedKinds:remaining},next);
       const saved=await repository.updateNarrative(t,latest,next,{isCurrent:valid,requireConfirmation:true});
+      for(const kind of review.kinds){
+        updateDiagnostic(diagnostics,kind,()=>({status:'saved',after:diagnosticEntries(kind,saved.selection.narrative[kind])}));
+        diagnostics?.delete(kind);
+      }
       if(!valid())throw new Error('聊天或功能开关已变化，生成已停止');
       Object.assign(active,rebuilt);
       if(continuation)active.summaryContinuation=continuation;active.review=null;compactActiveSources(active);reviewGuards=null;if(!remaining.length){active.pairId=null;active.index++;}active.failedKinds=remaining;active.usage=null;currentRequestPreview=null;previewGuard=null;
@@ -479,6 +593,7 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
       adopt(t,saved.selection);publishRun();return {status:'committed'};
     }catch(error){
       active.error=error.message;
+      if(error.code==='COMMIT_UNCONFIRMED')for(const kind of review.kinds)updateDiagnostic(diagnostics,kind,()=>({status:'unconfirmed'}));
       if(error.code==='COMMIT_UNCONFIRMED')blockWrites(error);
       publishRun();throw error;
     }
@@ -524,7 +639,9 @@ export function createNarrativeRuntime({repository,adapter,settings,provider,get
   function skip(){
     if(sequencePromise)throw new Error('请等待当前批次结束');
     if(!sequenceRun||!['failed','paused','awaiting-review'].includes(sequenceRun.status))return Promise.resolve(snapshot());
-    sequenceRun.review=null;compactActiveSources(sequenceRun);reviewGuards=null;currentRequestPreview=null;previewGuard=null;sequenceRun.pairId=null;sequenceRun.index++;sequenceRun.skipped++;sequenceRun.failedKinds=[];sequenceRun.usage=null;sequenceRun.pauseRequested=false;delete sequenceRun.preferences;return drive(sequenceRun);
+    const review=sequenceRun.review,diagnostics=review?reviewDiagnostics(sequenceRun,review):null;
+    sequenceRun.review=null;compactActiveSources(sequenceRun);reviewGuards=null;currentRequestPreview=null;previewGuard=null;sequenceRun.pairId=null;sequenceRun.index++;sequenceRun.skipped++;sequenceRun.failedKinds=[];sequenceRun.usage=null;sequenceRun.pauseRequested=false;delete sequenceRun.preferences;
+    return drive(sequenceRun,{afterCheckpoint:()=>{if(review)for(const kind of review.kinds)updateDiagnostic(diagnostics,kind,()=>({status:'skipped'}));}});
   }
   async function intercept(messages,_size,_abort,type='normal'){
     if(disposed)return;

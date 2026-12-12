@@ -1,7 +1,8 @@
 // Pure compatibility evidence: old fixed 01e50d63, adapted to TASK-016 boundaries.
 import { collectDetailAliasCandidates, normalizeDetailAliasBindings } from './detail-alias-candidates.js';
 import { combineStructuredAndTimeEvidence, evaluateOrdinaryRecallV2 } from './joint-qualification.js';
-import { evaluateStructuredRecallCandidates } from './structured-relevance.js';
+import { evaluateStructuredRecallCandidates, factKey } from './structured-relevance.js';
+import { detailAliasKey } from '../../shared/detail-alias.js';
 
 export const DETAIL_ALIAS_RELEVANCE_VERSION = 'detail-alias-relevance-v1';
 
@@ -20,7 +21,7 @@ function buildAliasLibraryStatistics(memories, relations) {
             ...(memory.keywords?.detail ?? []), ...(memory.keywords?.primary ?? []),
             ...(memory.people ?? []), ...(memory.locations ?? []), ...(memory.keywords?.auxiliary ?? [])];
         for (const value of values) {
-            const normalized = typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '';
+            const normalized = typeof value === 'string' ? detailAliasKey(value) : '';
             if (aliases.has(normalized)) local.add(normalized);
         }
         aliasesByMemory.set(memory.id, local);
@@ -101,7 +102,8 @@ function addAliasWitnesses(base, memories, selected) {
         const witness = { id: alias.id, memoryId: alias.memoryId, parentFactId: alias.parentFactId,
             fragmentId: alias.fragmentId, sourceKind: alias.sourceKind, rawPosition: alias.rawPosition,
             distanceFromCurrent: alias.distanceFromCurrent, field: 'detail', fieldIndex: alias.detailIndex,
-            storedValue: alias.matchedAlias, matchClass: 'full-detail', ruleFamily: 'explicit-detail-alias',
+            storedValue: alias.matchedAlias, normalizedAlias: alias.normalizedAlias,
+            matchClass: 'full-detail', ruleFamily: 'explicit-detail-alias',
             normalizedQuery: alias.normalizedQuery, coordinateSystem: alias.coordinateSystem,
             usedComponents: alias.usedComponents.map(component => ({ ...component, range: [...component.range] })) };
         parent.witnesses.push(witness);
@@ -135,7 +137,7 @@ function addAliasWitnesses(base, memories, selected) {
 function withAliasStatistics(statistics, aliasStatistics) {
     const next = structuredClone(statistics);
     for (const [alias, item] of Object.entries(aliasStatistics.aliases)) {
-        const key = JSON.stringify(['literal', alias]);
+        const key = factKey(alias);
         next.factDocumentFrequency[key] = item.documentFrequency;
         next.byFamily.detail[key] = item.documentFrequency;
     }

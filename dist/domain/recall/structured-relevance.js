@@ -42,7 +42,7 @@ export const STRUCTURED_RECALL_V2_CANDIDATE_CONFIG = freezeTree({
 // This is an evidence-consumption key, not Storage equality or a new surface.
 // Safe identifier variants share consumption, but signs, units, decimal digits,
 // prefixes and distinct longer atoms remain separate. No substring deduplication.
-function factKey(value) {
+export function factKey(value) {
     const model = buildDetailQuerySurfaceModel(value);
     if (model.ruleFamily === 'identifier') return JSON.stringify(['identifier', model.components.canonical]);
     if (['measurement', 'signed-unit'].includes(model.ruleFamily)) {
@@ -156,7 +156,7 @@ export function evaluateStructuredCandidate(candidate, statistics, config = STRU
         for (const witness of parent.witnesses) {
             // Keep parent IDs intact; retrieval-equivalent stored occurrences
             // are linked only for consumption. Every original witness survives.
-            const key = factKey(witness.storedValue);
+            const key = factKey(witness.normalizedAlias ?? witness.storedValue);
             const groupKey = parent.id;
             let group = consumptionGroups.get(groupKey);
             if (!group) {

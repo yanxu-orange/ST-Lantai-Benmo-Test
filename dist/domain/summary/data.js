@@ -18,7 +18,11 @@ export function emptySummary() {
   },excludedFloors:[],batches:[],progress:{startFloor:0,lastProcessedFloor:null,nextBatchOrdinal:1}};
 }
 export function assertSummaryPreferences(value) {
-  exact(value,['manual','auto']);
+  const hasLibraries=Object.hasOwn(value??{},'eventLibraryIds');
+  const hasCadence=Object.hasOwn(value??{},'narrativeEvery');
+  exact(value,['manual','auto',...(hasLibraries?['eventLibraryIds']:[]),...(hasCadence?['narrativeEvery']:[])]);
+  if(hasCadence&&!integer(value.narrativeEvery,1))throw new Error('自述与大纲更新间隔无效');
+  if(hasLibraries&&(!Array.isArray(value.eventLibraryIds)||!Array.from(value.eventLibraryIds).every(text)||new Set(value.eventLibraryIds).size!==value.eventLibraryIds.length))throw new Error('事件词库选择无效');
   exact(value.manual,['startFloor','endFloor','includeUser','reviewBeforeCommit','hideOriginal']);
   exact(value.auto,['startFloor','batchSize','recentFloors','includeUser','reviewBeforeCommit','hideOriginal']);
   for(const item of [value.manual,value.auto])if(!integer(item.startFloor)||['includeUser','reviewBeforeCommit','hideOriginal'].some(key=>typeof item[key]!=='boolean'))throw new Error('总结参数无效');
@@ -81,24 +85,30 @@ export function assertSummaryPending(value) {
   return {...copy(value),sourceSnapshot:storedSummarySource(value.sourceSnapshot),settingsEvidence:publicSummarySettingsEvidence(value.settingsEvidence),...(value.tracking?{tracking:{...copy(value.tracking),ticket:publicSummaryTrackingTicket(value.tracking.ticket)}}:{})};
 }
 export function assertBatch(batch) {
-  exact(batch,['id','taskId','ordinal','sourceType','requestedRange','actualRange','sourceSnapshot','settingsEvidence','generationMode','hideOriginal','generatedCandidates','eventIds','createdAt','completedAt']);
+  exact(batch,['id','taskId','ordinal','sourceType','requestedRange','actualRange','sourceSnapshot','settingsEvidence','generationMode','hideOriginal','generatedCandidates','eventIds','createdAt','completedAt',...(Object.hasOwn(batch??{},'narrativeCadence')?['narrativeCadence']:[])]);
   if(!text(batch.id)||!text(batch.taskId)||!integer(batch.ordinal,1)||!['manual','auto'].includes(batch.sourceType)||!validRange(batch.requestedRange)||!validRange(batch.actualRange)||batch.actualRange.start!==batch.requestedRange.start||batch.actualRange.end!==batch.requestedRange.end||!['one','two','three'].includes(batch.generationMode)||typeof batch.hideOriginal!=='boolean'||!text(batch.createdAt)||!text(batch.completedAt))throw new Error('总结批记录无效');
   if(!Array.isArray(batch.eventIds)||!batch.eventIds.length||batch.eventIds.some(id=>!text(id))||new Set(batch.eventIds).size!==batch.eventIds.length)throw new Error('批成员身份无效');
   const source=storedSummarySource(batch.sourceSnapshot);
   if(!source||!integer(source.epoch)||!text(source.fingerprint)||!Array.isArray(source.rawMessages)||source.rawMessages.length!==batch.requestedRange.end-batch.requestedRange.start+1||JSON.stringify(source.requestedRange)!==JSON.stringify(batch.requestedRange)||JSON.stringify(source.actualRange)!==JSON.stringify(batch.actualRange))throw new Error('批来源证据无效');
   for(let i=0;i<source.rawMessages.length;i++){const message=source.rawMessages[i];if(message.floor!==batch.requestedRange.start+i||!text(message.identity)||!['user','assistant','system'].includes(message.role)||typeof message.system!=='boolean'||!(message.date===null||typeof message.date==='string'))throw new Error('批消息证据无效');}
   assertStoredSourceMessages(source.rawMessages);assertStoredSourceMessages(source.sentFloors);
+  if(Object.hasOwn(batch,'narrativeCadence')){
+    const cadence=batch.narrativeCadence;
+    exact(cadence,['every','index','kinds']);
+    if(batch.sourceType!=='auto'||!integer(cadence.every,2)||!integer(cadence.index,1)||cadence.index>cadence.every||!Array.isArray(cadence.kinds)||!cadence.kinds.length||new Set(cadence.kinds).size!==cadence.kinds.length||cadence.kinds.some(kind=>!['self','outline'].includes(kind)))throw new Error('自动叙事批次无效');
+  }
   if(sourceFingerprint(source.rawMessages)!==batch.sourceSnapshot.fingerprint)throw new Error('批来源指纹不符');
   assertGeneratedEvidence(batch.generatedCandidates);jsonEvidence(source);jsonEvidence(batch.settingsEvidence);
   return {...copy(batch),sourceSnapshot:source,settingsEvidence:publicSummarySettingsEvidence(batch.settingsEvidence)};
 }
 export function assertSummary(summary,events=[]) {
-  exact(summary,['schema','revision','preferences','excludedFloors','batches','progress',...(Object.hasOwn(summary,'pending')?['pending']:[]),...(Object.hasOwn(summary,'sourcePositions')?['sourcePositions']:[]),...(Object.hasOwn(summary,'automatic')?['automatic']:[])]);
+  exact(summary,['schema','revision','preferences','excludedFloors','batches','progress',...(Object.hasOwn(summary,'pending')?['pending']:[]),...(Object.hasOwn(summary,'sourcePositions')?['sourcePositions']:[]),...(Object.hasOwn(summary,'automatic')?['automatic']:[]),...(Object.hasOwn(summary,'narrativeCadenceStart')?['narrativeCadenceStart']:[])]);
   if(Object.hasOwn(summary,'automatic'))assertSummaryAutomatic(summary.automatic);
   if(summary.schema!==1||!integer(summary.revision)||!Array.isArray(summary.batches))throw new Error('总结版本无效');
   const preferences=assertSummaryPreferences(summary.preferences);assertExcludedFloors(summary.excludedFloors);
   exact(summary.progress,['startFloor','lastProcessedFloor','nextBatchOrdinal']);
   if(!integer(summary.progress.startFloor)||!(summary.progress.lastProcessedFloor===null||integer(summary.progress.lastProcessedFloor))||!integer(summary.progress.nextBatchOrdinal,1))throw new Error('总结进度无效');
+  if(Object.hasOwn(summary,'narrativeCadenceStart')&&(!integer(summary.narrativeCadenceStart,1)||summary.narrativeCadenceStart>summary.progress.nextBatchOrdinal))throw new Error('自动叙事起始批次无效');
   const ids=new Set(),tasks=new Set(),ordinals=new Set(),members=new Set();
   for(const batch of summary.batches){assertBatch(batch);if(ids.has(batch.id)||tasks.has(batch.taskId)||ordinals.has(batch.ordinal)||batch.ordinal>=summary.progress.nextBatchOrdinal)throw new Error('批历史身份重复或游标无效');ids.add(batch.id);tasks.add(batch.taskId);ordinals.add(batch.ordinal);for(const id of batch.eventIds){if(members.has(id))throw new Error('批成员归属重复');members.add(id);const event=events.find(item=>item.id===id);if(event&&(event.batch?.id!==batch.id||JSON.stringify(event.batch.sources)!==JSON.stringify([batch.actualRange])))throw new Error('切片与独立批归属不符');}}
   for(const event of events){if(ids.has(event.batch?.id)&&!summary.batches.find(batch=>batch.id===event.batch.id).eventIds.includes(event.id))throw new Error('批成员不在正式历史中');}

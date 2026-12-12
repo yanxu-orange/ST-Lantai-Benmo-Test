@@ -1,5 +1,6 @@
 import { INDEX_FIELDS,MERGE_FIELDS,INDEX_SCHEMA } from './management-prompt-defaults.js';
-import { SUMMARY_PROMPT_KEYS } from '../../shared/settings/summary-prompts.js';
+import { indexExamples } from '../../shared/settings/index-examples.js';
+import { SUMMARY_PROMPT_KEYS, DETAIL_ALIAS_FORMAT, migrateSummaryPromptOverrides } from '../../shared/settings/summary-prompts.js';
 export const MERGE_SCHEMA={name:'merged_memory_text',value:{type:'object',additionalProperties:false,required:['title','body','coherenceWarning'],properties:{title:{type:'string'},body:{type:'string',minLength:1},coherenceWarning:{type:'string'}}}};
 export function generationSettings(value) {
  if(!value||!Number.isSafeInteger(value.epoch)||value.epoch<0||!Array.isArray(value.eventWords))throw new Error('生成设置或版本无效');
@@ -12,7 +13,9 @@ export function generationSettings(value) {
 const instructions=(fields,settings)=>fields.map(field=>Object.hasOwn(settings.promptOverrides,field.key)?settings.promptOverrides[field.key]:field.defaultText).join('\n\n');
 export const fixedFacts = event => ({draftId:event.id,title:event.title,body:event.body,storyTime:{start:event.startTime,end:event.endTime},people:event.people,locations:event.places});
 export function indexRequest(events,settings) {
- return {task:'memory.indexes',jsonSchema:structuredClone(INDEX_SCHEMA),messages:[{role:'system',content:instructions(INDEX_FIELDS,settings)+'\n\n现行简称规则补充：简称可以是父词中连续汉字或数字片段（含组合），不能等于完整父词，不允许英文、拼接、重复或空白。必须返回完整indexes及draftId/eventKeywords/detailKeywords/detailAliases字段，根对象和各记录不允许额外字段。每个输入draftId恰好出现一次。\n'+JSON.stringify(INDEX_SCHEMA.value)},{role:'user',content:JSON.stringify({summaryDrafts:events.map(fixedFacts),availableEventWords:settings.eventWords})}]};
+ settings={...settings,promptOverrides:migrateSummaryPromptOverrides(settings.promptOverrides??{})};
+ const rules=[instructions(INDEX_FIELDS,settings),indexExamples('qualityIndexes',settings),DETAIL_ALIAS_FORMAT].filter(Boolean).join('\n\n');
+ return {task:'memory.indexes',jsonSchema:structuredClone(INDEX_SCHEMA),messages:[{role:'system',content:rules+'必须返回完整indexes及draftId/eventKeywords/detailKeywords/detailAliases字段，根对象和各记录不允许额外字段。每个输入draftId恰好出现一次。\n'+JSON.stringify(INDEX_SCHEMA.value)},{role:'user',content:JSON.stringify({summaryDrafts:events.map(fixedFacts),availableEventWords:settings.eventWords})}]};
 }
 export function mergeRequest(events,settings,mode,original) {
  const input={sourceMode:mode,memories:events.map(fixedFacts)};if(mode==='original')input.original=original;

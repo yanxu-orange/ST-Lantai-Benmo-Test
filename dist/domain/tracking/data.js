@@ -209,19 +209,38 @@ export function addTrackingRecord(value, draft, { makeId = generatedId } = {}) {
   recordTrackingManualInverse(domain, id);
   domain.manual.push({ id, kind, record, patch: {}, deleted: false, afterSnapshotId: null }); domain.revision++; return domain;
 }
+function saveTrackingManualEdit(domain, record, baseKey, patch, deleted = false) {
+  const { id, kind, ...fields } = record;
+  recordTrackingManualInverse(domain, id);
+  let row = domain.manual.find(item => item.id === id);
+  if (!row) {
+    row = { id, kind, record: null, patch: {}, deleted: false, afterSnapshotId: baseKey };
+    domain.manual.push(row);
+  }
+  row.patch = { ...fields, ...clone(patch) };
+  row.afterSnapshotId = baseKey;
+  row.deleted = deleted;
+}
 export function editTrackingRecord(value, raw, id, patch) {
   const domain = assertTracking(value), current = currentTracking(domain, raw), record = current.records.find(row => row.id === id);
   if (!record) throw new Error('追踪记录已变化，请重新打开');
   assertTrackingPatch(record.kind, patch); assertTrackingRecord({ ...record, ...patch });
-  recordTrackingManualInverse(domain, id);
-  let row = domain.manual.find(item => item.id === id);
-  if (!row) { row = { id, kind: record.kind, record: null, patch: {}, deleted: false, afterSnapshotId: current.baseKey }; domain.manual.push(row); }
-  const { id: ignoredId, kind: ignoredKind, ...fields } = record;
-  row.patch = { ...fields, ...clone(patch) }; row.afterSnapshotId = current.baseKey; domain.revision++; return domain;
+  saveTrackingManualEdit(domain, record, current.baseKey, patch);
+  domain.revision++; return domain;
 }
 export function setTrackingPinned(value, raw, id, pinned) { return editTrackingRecord(value, raw, id, { pinned }); }
 export function deleteTrackingRecord(value, raw, id) {
   const domain = editTrackingRecord(value, raw, id, {}); domain.manual.find(row => row.id === id).deleted = true; return domain;
+}
+export function deleteTrackingItems(value, raw, ids) {
+  if (!Array.isArray(ids) || !ids.length) throw new Error('请选择要删除的追踪物品');
+  const domain = assertTracking(value), current = currentTracking(domain, raw);
+  const items = new Map(current.items.map(record => [record.id, record]));
+  const selected = Array.from(new Set(ids), id => items.get(id));
+  if (selected.some(record => !record)) throw new Error('追踪物品已变化，请重新选择');
+  for (const record of selected) saveTrackingManualEdit(domain, record, current.baseKey, {}, true);
+  domain.revision++;
+  return domain;
 }
 export function inheritTracking(value, floor) {
   if (!trackingInteger(floor)) throw new Error('分支楼层无效');

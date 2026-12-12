@@ -1,3 +1,5 @@
+import { INDEX_RULE_DEFAULTS } from './index-rules.js';
+
 // Editable defaults aligned with the approved 2026-10-12 prompt text.
 const freeze = value => { if(value && typeof value === 'object'){Object.values(value).forEach(freeze);Object.freeze(value);} return value; };
 const EVENT_MEMORY_SUMMARY_RULES = `一、按经历划分记忆
@@ -618,10 +620,57 @@ locations 保留完整地点，例如“澜州·玉龙湖公园·湖边石阶”
 
 每项包含 parentLocation 和 aliases。parentLocation 原样引用本条记忆 locations 中的一项；aliases 只收录故事原文明确使用且能确认对应的名称。不按分隔符拆词，不自动补简称，不将“公园”“湖边”等泛称当作地点名称。同名不等于同一地点，不能把不同城市或无法确认对应的地点合并。仅建立本条记忆内的对应关系。没有可靠对应名称时填写 []。`;
 export const LEGACY_LOCATION_FIELD_DEFAULTS = freeze(Object.fromEntries(Object.entries(APPROVED_SUMMARY_PROMPT_GROUPS).flatMap(([mode,groups]) => groups.flatMap(group => group.items.filter(item=>item.key===SUMMARY_FIELD_KEYS[mode]).map(item=>[item.key,item.defaultText.split(ANNIVERSARY_SECTION)[0]])))));
+const oldPromptItems = Object.values(APPROVED_SUMMARY_PROMPT_GROUPS)
+  .flatMap(groups => groups.flatMap(group => group.items));
+const previousIndexDefaults = Object.fromEntries(oldPromptItems
+  .filter(item => Object.hasOwn(INDEX_RULE_DEFAULTS, item.key))
+  .map(item => [item.key, item.defaultText]));
+const previousAliasDefaults = Object.fromEntries(oldPromptItems
+  .filter(item => ['fastAliasRules','qualityAliasRules','aliasesRules'].includes(item.key))
+  .map(item => [item.key,item.defaultText]));
+export const DETAIL_ALIAS_FORMAT = '检索简称须按原顺序从对应细节词中选取汉字、英文字母或数字，允许省略中间的文字。英文字母或数字之间可用空格分隔。不得翻译、换序或与原词相同。';
+const detailAliasRules = `## 检索简称的选取规则
+
+### 1. 检索简称的字段介绍
+
+\`detailAliases\` 用于填写已选细节词对应的检索简称。
+
+### 2. 检索简称的定义与用途
+
+检索简称是人们在日常交流中对某个细节词所使用的较短称呼。用户提到简称时，也能借此找回对应的事件摘要。
+
+### 3. 检索简称的选取规则
+
+1. **来源**：简称由对应细节词中的部分文字组成，保留原有顺序，允许省略中间的文字。简称可以包含汉字、英文字母、数字及必要的空格。
+2. **含义**：简称应当自然、常用，能够准确指代原词所代表的内容。
+3. **取舍**：细节词本身已经足够精简、没有合适的简称时，可以跳过。
+
+### 4. 检索简称的输出格式
+
+每个简称都应归属于对应的细节词。
+
+- \`parentDetail\`：原样填写对应的完整细节词。
+- \`aliases\`：填写该细节词对应的检索简称数组，每个简称只填写一次。
+
+同一细节词的简称集中填写在一条记录中。没有合适简称的细节词可以跳过。本条摘要没有任何合适的简称时，\`detailAliases\` 返回空数组 \`[]\`。`;
+
+const indexFormats = new Set([
+  'fast-readonly-oneFormat', 'qualityIndex-readonly-indexFormat',
+  'enhancedKeywords-readonly-keywordFormat', 'aliases-readonly-aliasFormat',
+]);
+function currentPromptItems(mode, item) {
+  if (item.key === SUMMARY_FIELD_KEYS[mode]) {
+    return [{ ...item, defaultText: item.defaultText.split(ANNIVERSARY_SECTION)[0] + LOCATION_ALIAS_RULES }, INFORMATION_TRACKING_PROMPT];
+  }
+  if (Object.hasOwn(INDEX_RULE_DEFAULTS, item.key)) return [{ ...item, defaultText: INDEX_RULE_DEFAULTS[item.key] }];
+  if (Object.hasOwn(previousAliasDefaults, item.key)) return [{ ...item, name:'检索简称的选取规则', defaultText:detailAliasRules }];
+  if (indexFormats.has(item.key)) {
+    return [{ key: item.key.replace(/Format$/, 'Examples'), name: '索引示例', readonly: true, kind: 'examples', defaultText: '' }, item];
+  }
+  return [item];
+}
 export const SUMMARY_PROMPT_GROUPS = freeze(Object.fromEntries(Object.entries(APPROVED_SUMMARY_PROMPT_GROUPS).map(([mode, groups]) => [mode,
-  groups.map(group => ({ ...group, items: group.items.flatMap(item => item.key === SUMMARY_FIELD_KEYS[mode]
-    ? [{ ...item, defaultText: item.defaultText.split(ANNIVERSARY_SECTION)[0] + LOCATION_ALIAS_RULES }, INFORMATION_TRACKING_PROMPT]
-    : [item]) })),
+  groups.map(group => ({ ...group, items: group.items.flatMap(item => currentPromptItems(mode, item)) })),
 ])));
 export const MERGE_PROMPT_FIELDS = freeze([
   {
@@ -713,7 +762,7 @@ const LEGACY_EVENT_MEMORY_SUMMARY_RULES = `阅读本次提供的故事资料，�
 
 export const LEGACY_SUMMARY_PROMPT_DEFAULTS = freeze(Object.fromEntries([
   ...['fastSummaryRules','qualitySummaryRules','enhancedSummaryRules'].map(key=>[key,LEGACY_EVENT_MEMORY_SUMMARY_RULES]),
-  ...['fastAliasRules','qualityAliasRules','aliasesRules'].map(key=>[key,summaryPromptDefault(key).replace('连续出现的汉字或数字，','连续出现的汉字，')]),
+  ...['fastAliasRules','qualityAliasRules','aliasesRules'].map(key=>[key,previousAliasDefaults[key].replace('连续出现的汉字或数字，','连续出现的汉字，')]),
   ['informationTracking', LEGACY_INFORMATION_TRACKING_PROMPT_DEFAULT],
   ['merge',summaryPromptDefault('merge').replace('无法确认的冲突保留各自归属与不确定性，不擅自裁决。只整理故事内容，排除提示词、创作建议、绘图提示和故事外评论等 META 内容。','')],
 ]));
@@ -722,9 +771,9 @@ export function summaryPromptDefault(key){ const item=SUMMARY_PROMPT_FIELDS.find
 
 // Normalization changes only complete known built-in text, never near-matches.
 export function migrateSummaryPromptOverrides(overrides) {
-  const prior = { ...LEGACY_SUMMARY_PROMPT_DEFAULTS, ...LEGACY_INFORMATION_TRACKING_FIELD_DEFAULTS };
+  const prior = { ...previousIndexDefaults, ...LEGACY_SUMMARY_PROMPT_DEFAULTS, ...LEGACY_INFORMATION_TRACKING_FIELD_DEFAULTS };
   return Object.fromEntries(Object.entries(overrides).map(([key, content]) => [key,
-    (Object.hasOwn(prior, key) && content === prior[key] || Object.hasOwn(LEGACY_LOCATION_FIELD_DEFAULTS,key) && content === LEGACY_LOCATION_FIELD_DEFAULTS[key]) ? summaryPromptDefault(key) : content,
+    (Object.hasOwn(prior, key) && content === prior[key] || Object.hasOwn(LEGACY_LOCATION_FIELD_DEFAULTS,key) && content === LEGACY_LOCATION_FIELD_DEFAULTS[key] || Object.hasOwn(previousAliasDefaults,key) && content === previousAliasDefaults[key]) ? summaryPromptDefault(key) : content,
   ]));
 }
 export function hasCustomSummaryFieldRules(settings, mode) {

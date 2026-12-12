@@ -17,6 +17,7 @@ import {importSummaryCandidates} from '../time/summary-candidates.js';
 import { assertRoot, validateEvent, validateEventForSave, activeEvents } from './model.js';
 import {summaryOf,assertSummaryPreferences,assertExcludedFloors,assertBatch,assertGeneratedEvidence,assertSummaryPending,publicSummarySettingsEvidence,normalizedSummarySettingsEvidence,assertSummaryAutomatic} from '../summary/data.js';
 import {matchesStoredSummarySource,matchesSourceMetadata,matchesSummarySource} from '../summary/source.js';
+import {autoNarrativeCadence,eventNarrativeKinds,narrativeEvery,resetNarrativeCadence} from '../summary/narrative-cadence.js';
 import {matchesCumulativeSource} from '../cumulative/source.js';
 import {cumulativeOf,assertCumulativePreferences,assertCumulativeExclusions,assertCumulativePending,assertCumulativeVersion,baseSnapshotOf,cumulativeCoverage,matchesCumulativeReplacementSource} from '../cumulative/data.js';
 import {applyChatSettingsRestore} from '../settings-backup.js';
@@ -112,7 +113,7 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
     matchSnapshot(current, target, snapshot, hidden);
     return true;
   };
-  const taskDomain=value=>{const {revision,preferences,excludedFloors,automatic,...evidence}=value;return evidence;};
+  const taskDomain=value=>{const {revision,preferences,excludedFloors,automatic,narrativeCadenceStart,...evidence}=value;return evidence;};
   const matchSummary=(root,target,snapshot,task=false)=>{
     root=comparisonRoot(root,'summary');
     if(!snapshot||!sameTarget(target,snapshot.target)||!equal(task?taskDomain(summaryOf(root)):summaryOf(root),task?taskDomain(snapshot.summary):snapshot.summary))throw new Error('总结参数或批历史已变化');
@@ -203,7 +204,9 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
         const root=await read(frozen);guard(root);const current=narrativeOf(root),next={...candidate,revision:current.revision};
         if(equal(current,next))return {status:'unchanged',root,selection:freeze({target:frozen,narrative:current})};
         next.revision++;
-        const saved=await commit(frozen,root,{...root,revision:root.revision+1,narrative:next},guard,{requireConfirmation});
+        const summary=root.summary;
+        const cadenceChanged=summary&&narrativeEvery(summary.preferences)>1&&!equal(eventNarrativeKinds(current.preferences),eventNarrativeKinds(next.preferences));
+        const saved=await commit(frozen,root,{...root,revision:root.revision+1,narrative:next,...(cadenceChanged?{summary:resetNarrativeCadence({...summary,revision:summary.revision+1})}:{})},guard,{requireConfirmation});
         return {status:'committed',root:saved,selection:freeze({target:frozen,narrative:narrativeOf(saved)})};
       });
     },
@@ -452,10 +455,13 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
       const frozen=copy(target),draft=copy(patch);
       return enqueue(async()=>{const root=await read(frozen),summary=summaryOf(root),revision=summary.revision;
         if(expectedSummaryRevision!==undefined&&revision!==expectedSummaryRevision)throw new Error('总结设置已变化');
-        const preferences=assertSummaryPreferences({...summary.preferences,...Object.fromEntries(Object.entries(draft).map(([key,value])=>[key,{...summary.preferences[key],...value}]))});
-        const nextSummary={...summary,revision:revision+1,preferences};
+        const preferences=assertSummaryPreferences({...summary.preferences,...Object.fromEntries(Object.entries(draft).map(([key,value])=>[key,key==='manual'||key==='auto'?{...summary.preferences[key],...value}:value]))});
+        const updated={...summary,revision:revision+1,preferences};
+        const nextSummary=narrativeEvery(summary.preferences)===narrativeEvery(preferences)?updated:resetNarrativeCadence(updated);
         const guard=current=>{if(isCurrent()!==true||summaryOf(comparisonRoot(current,'summary')).revision!==revision)throw new Error('总结设置已变化');return true;};
-        return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,summary:nextSummary},guard)};
+        const requireConfirmation=Object.hasOwn(draft,'eventLibraryIds')||Object.hasOwn(draft,'narrativeEvery');
+        if(requireConfirmation&&equal(summary.preferences,preferences)){guard(root);return {status:'unchanged',root};}
+        return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,summary:nextSummary},guard,{requireConfirmation})};
       });
     },
     setSummaryExcludedFloors(target,records,{expectedSummaryRevision,isCurrent=()=>true}={}) {
@@ -470,10 +476,13 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
       return enqueue(async()=>{const root=await read(frozen);matchSummary(root,frozen,snapshot,options.executionSnapshot===true);const summary=summaryOf(root);
         if(summary.batches.some(item=>item.id===draft.id||item.taskId===draft.taskId))throw new Error('该总结任务已入库，不得重复提交');
         const timestamp=now(),created=batchEvents(root,candidates,draft.id,draft.actualRange);
-        const record=assertBatch({...draft,ordinal:summary.progress.nextBatchOrdinal,eventIds:created.map(event=>event.id),createdAt:timestamp,completedAt:timestamp,generatedCandidates:assertGeneratedEvidence(draft.generatedCandidates)});
+        const checkCadence=draft.sourceType==='auto'&&narrativeEvery(summary.preferences)>1;
+        const activeKinds=checkCadence&&options.isNarrativeKindAllowed?eventNarrativeKinds(narrativeOf(root).preferences).filter(options.isNarrativeKindAllowed):[];
+        const {cadence,continuation}=checkCadence?autoNarrativeCadence(summary,draft,activeKinds):{};
+        const record=assertBatch({...draft,...(cadence?{narrativeCadence:cadence}:{}),ordinal:summary.progress.nextBatchOrdinal,eventIds:created.map(event=>event.id),createdAt:timestamp,completedAt:timestamp,generatedCandidates:assertGeneratedEvidence(draft.generatedCandidates)});
         if(record.sourceType==='auto'&&record.actualRange.start!==(summary.progress.lastProcessedFloor===null?(options.executionSnapshot===true?snapshot.summary.preferences.auto.startFloor:summary.preferences.auto.startFloor):summary.progress.lastProcessedFloor+1))throw new Error('自动批次不从当前未完成处开始');
         const nextSummary={...consumePending(summary,options,draft,candidates),revision:summary.revision+1,batches:[...summary.batches,record],progress:{...summary.progress,lastProcessedFloor:Math.max(summary.progress.lastProcessedFloor??-1,record.actualRange.end),nextBatchOrdinal:record.ordinal+1}};
-        return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,events:[...root.events,...created],summary:nextSummary,...summaryTracking(root,options),...summaryTime(root,record)},summaryGuard(frozen,snapshot,options),{requireConfirmation:true}),batch:copy(record),events:copy(created)};
+        return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,events:[...root.events,...created],summary:nextSummary,...summaryTracking(root,options),...summaryTime(root,record)},summaryGuard(frozen,snapshot,options),{requireConfirmation:true}),batch:copy(record),events:copy(created),...(checkCadence?{narrativeContinuation:continuation??null}:{})};
       });
     },
     replaceBatch(target,selection,events,batch,options={}) {
@@ -482,7 +491,8 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
         const members=root.events.filter(event=>previous.eventIds.includes(event.id));if(members.some(event=>event.supersededBy||event.mergedFrom))throw new Error('批成员参与合并，不能破坏撤销关系');
         if(!equal(draft.requestedRange,previous.requestedRange)||!equal(draft.actualRange,previous.actualRange))throw new Error('不能改变所属批原始范围');
         const created=batchEvents(root,candidates,previous.id,previous.actualRange),summary=summaryOf(root);
-        const record=assertBatch({...draft,id:previous.id,ordinal:previous.ordinal,sourceType:previous.sourceType,eventIds:created.map(event=>event.id),createdAt:previous.createdAt,completedAt:now(),generatedCandidates:assertGeneratedEvidence(draft.generatedCandidates)});
+        const cadence=previous.narrativeCadence;
+        const record=assertBatch({...draft,...(cadence?{narrativeCadence:cadence}:{}),id:previous.id,ordinal:previous.ordinal,sourceType:previous.sourceType,eventIds:created.map(event=>event.id),createdAt:previous.createdAt,completedAt:now(),generatedCandidates:assertGeneratedEvidence(draft.generatedCandidates)});
         const nextSummary={...consumePending(summary,options,draft,candidates),revision:summary.revision+1,batches:summary.batches.map(item=>item.id===previous.id?record:item)};
         if(nextSummary.sourcePositions){nextSummary.sourcePositions={...nextSummary.sourcePositions};delete nextSummary.sourcePositions[previous.id];if(!Object.keys(nextSummary.sourcePositions).length)delete nextSummary.sourcePositions;}
         return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,events:[...root.events.filter(event=>!previous.eventIds.includes(event.id)),...created],summary:nextSummary,...summaryTracking(root,options),...summaryTime(root,record)},summaryGuard(frozen,snapshot,options),{requireConfirmation:true}),batch:copy(record),events:copy(created)};
@@ -492,9 +502,9 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
       try { requireTarget(target); matchSnapshot(assertRoot(adapter.peekConfirmed(target), target), target, snapshot, hidden); requireTarget(target); return true; }
       catch { return false; }
     },
-    async captureSelection(target, ids) {
+    async captureSelection(target, ids, { includeEventLibraryIds = false } = {}) {
       const frozenTarget = copy(target), selected = [...selectedIds(ids, true)], root = await read(frozenTarget);
-      return freeze({ target: frozenTarget, revision: root.revision, events: copy(select(root, selected)) });
+      return freeze({ target: frozenTarget, revision: root.revision, events: copy(select(root, selected)), ...(includeEventLibraryIds?{eventLibraryIds:summaryOf(root).preferences.eventLibraryIds??null}:{}) });
     },
     async captureMerge(target, id) {
       const frozenTarget = copy(target), root = await read(frozenTarget), result = select(root, [...selectedIds([id])])[0];

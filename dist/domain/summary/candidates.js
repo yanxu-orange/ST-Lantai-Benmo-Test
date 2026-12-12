@@ -1,4 +1,5 @@
 import {assertLocationAliases} from '../memory/location-aliases.js';
+import {detailAliasKey, isValidDetailAlias} from '../../shared/detail-alias.js';
 import { blankEvent, validateEventForSave } from '../memory/model.js';
 import { exactKeys, strings, validateIndexes } from '../memory/management-validation.js';
 
@@ -21,8 +22,9 @@ export function normalizeSummaryAliases(data,{stage,events=[]}={}) {
       parents.add(relation.parentDetail);
       const seen=new Set(),aliases=[];
       for(const [aliasIndex,alias] of relation.aliases.entries()) {
-        if(!/^[\p{Script=Han}0-9]+$/u.test(alias)||alias===relation.parentDetail||!relation.parentDetail.includes(alias)||seen.has(alias))diagnostics.push({rowIndex,relationIndex,aliasIndex,code:'invalid-alias-discarded'});
-        else {seen.add(alias);aliases.push(alias);}
+        const key=detailAliasKey(alias);
+        if(!isValidDetailAlias(relation.parentDetail,alias)||seen.has(key))diagnostics.push({rowIndex,relationIndex,aliasIndex,code:'invalid-alias-discarded'});
+        else {seen.add(key);aliases.push(alias);}
       }
       if(aliases.length)filtered.push({...relation,aliases});
       else diagnostics.push({rowIndex,relationIndex,code:'empty-alias-group-discarded'});

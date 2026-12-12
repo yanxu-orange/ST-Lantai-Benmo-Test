@@ -1,30 +1,39 @@
 import { createLatestSettingsWrite } from './latest-settings-write.js';
 import { frozenSettingsCopy, SettingsError } from '../shared/settings/model.js';
 import { createDefaultEventWords } from '../shared/settings/default-event-words.js';
+import { getEventLibraries, selectedLibraryIds, setEventLibraries } from '../shared/settings/event-libraries.js';
 import { SUMMARY_PROMPT_KEYS, summaryPromptDefault } from '../shared/settings/summary-prompts.js';
 import { normalizeCleaningRule, BUILTIN_SUMMARY_CLEANING_SHORTCUTS } from '../domain/summary/cleaning.js';
 
 const copy = value => structuredClone(value);
+export function parseNarrativeEvery(value) {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+  const every = Number(value);
+  return Number.isSafeInteger(every) && every >= 1 ? every : null;
+}
 const message = error => ['SETTINGS_COMMIT_UNCONFIRMED', 'COMMIT_UNCONFIRMED'].includes(error?.code)
   ? '保存结果尚未确认，请重新读取，不要重复提交。'
   : error?.code === 'SETTINGS_CONFLICT' ? '设置已变化，请重新读取后编辑。' : '设置无法保存，请检查内容或重新读取。';
 
 // One host-owned instance. A view may unmount without discarding this session.
-export function createSummarySettingsController({ settings, exclusions, getControls, narrativeRuntime, isCurrent = () => true,
+export function createSummarySettingsController({ settings, exclusions, librarySelection, getControls, narrativeRuntime, narrativeInterval, isCurrent = () => true,
   onBack = () => {}, onClose = () => {}, uuid = () => globalThis.crypto.randomUUID() } = {}) {
   if (!settings?.captureEventGeneration || !settings?.saveEventGeneration) throw new TypeError('总结设置接口不可用');
   const listeners = new Set();
-  let disposed = false, busy = false, baseline = null, checking = false, externalPending = false, lightWriter = null;
+  let disposed = false, busy = false, baseline = null, checking = false, externalPending = false, lightWriter = null, savedLibraryIds = null;
   let state = { status: 'loading', route: 'settings', draft: null, excludedFloors: [], promptDrafts: {}, customDrafts: {},
+    chatLibraryIds: [], libraryId: null, libraryName: '', libraryNameDraft: '', restoreLegacyLibrary: false,
     libraryDraft: null, libraryOpen: null, librarySelection: [], libraryMulti: false, ruleDraft: null, ruleId: null,
-    quickOpen: false, autoSaving: false, opened: {}, scroll: {}, message: '', error: null };
+    quickOpen: false, autoSaving: false, narrativeInterval: null, narrativeEveryDraft: null, opened: {}, scroll: {}, message: '', error: null };
   const trackingAllowed = key => { try { return !getControls || getControls()?.allowed(key) === true; } catch { return false; } };
   const narrativeSettings = () => {
     if (!narrativeRuntime) return {};
     const snapshot = narrativeRuntime.snapshot();
     return { narrativeAutoSources: Object.fromEntries(['self', 'outline'].map(kind => [kind, snapshot.narrative.preferences[kind].autoSource ?? 'event'])), narrativeWriteBlocked: !snapshot.target || snapshot.preferencesWriteBlocked === true };
   };
-  const inspect = () => frozenSettingsCopy({ ...state, ...narrativeSettings(), trackingAvailability: { trackingItemsEnabled: trackingAllowed('item'), trackingNpcsEnabled: trackingAllowed('npc') } });
+  const inspect = () => frozenSettingsCopy({ ...state, ...narrativeSettings(),
+    savedLibraryIds: state.draft ? selectedLibraryIds(state.draft, savedLibraryIds) : [],
+    trackingAvailability: { trackingItemsEnabled: trackingAllowed('item'), trackingNpcsEnabled: trackingAllowed('npc') } });
   const notify = () => { if(!listeners.size)return;const snapshot=inspect();for (const listener of [...listeners]) { try { listener(snapshot); } catch { /* Isolated views. */ } } };
   const unsubscribeControls = getControls?.()?.subscribe?.(() => { if (!disposed) notify(); });
   const unsubscribeNarrative = narrativeRuntime?.subscribe?.(() => { if (!disposed) notify(); });
@@ -115,14 +124,22 @@ export function createSummarySettingsController({ settings, exclusions, getContr
       if (!afterAwait()) return false;
       const floors = exclusions?.read ? await exclusions.read() : [];
       if (!afterAwait()) return false;
+      const libraryIds = librarySelection ? await librarySelection.read() : null;
+      if (!afterAwait()) return false;
+      const interval = narrativeInterval ? await narrativeInterval.read() : null;
+      if (!afterAwait()) return false;
       await narrativeRuntime?.load({ refresh: !useConfirmed });
       if (!afterAwait()) return false;
       if (!Array.isArray(floors)) throw new SettingsError();
       if(captured&&settings.matchesEventGeneration&&!settings.matchesEventGeneration(captured))throw new SettingsError('SETTINGS_CONFLICT');
       captured??=settings.captureEventGeneration();
+      const route = state.route === 'rule' ? 'cleaning' : ['library-edit', 'library-name', 'library-preview'].includes(state.route) ? 'library' : state.route;
+      savedLibraryIds = libraryIds;
       discardLightWriter(); externalPending=false;baseline = captured; state = { ...state, status: 'ready', autoSaving: false, draft: copy(captured.generation), excludedFloors: copy(floors),
-        promptDrafts: {}, customDrafts: {}, libraryDraft: state.route === 'library' ? copy(captured.generation.eventWords) : null,
-        librarySelection: [], libraryOpen: null, ruleDraft: null, ruleId: null, route: state.route === 'rule' ? 'cleaning' : state.route, error: null, message: '' };
+        narrativeInterval: interval, narrativeEveryDraft: null,
+        promptDrafts: {}, customDrafts: {}, chatLibraryIds: selectedLibraryIds(captured.generation, savedLibraryIds),
+        libraryId: null, libraryName: '', libraryNameDraft: '', restoreLegacyLibrary: false, libraryDraft: null, libraryMulti: false,
+        librarySelection: [], libraryOpen: null, ruleDraft: null, ruleId: null, route, error: null, message: '' };
       return true;
     } catch (error) { if (!disposed) fail(error); return false; }
     finally { busy = false; if (!disposed) notify(); }
@@ -135,7 +152,17 @@ export function createSummarySettingsController({ settings, exclusions, getContr
       if(state.autoSaving)return current();
       if(state.status!=='ready')return false;
       if(!afterAwait()){notify();return false;}
-      return validateBaseline();
+      if(!validateBaseline())return false;
+      if(!narrativeInterval)return true;
+      busy=true;
+      try {
+        const interval=await narrativeInterval.read();
+        if(!afterAwait()||!validateBaseline())return false;
+        if(state.narrativeInterval?.every!==interval.every)state.narrativeEveryDraft=null;
+        state.narrativeInterval=interval;
+        return true;
+      } catch (error) { if(!disposed)fail(error);return false; }
+      finally { busy=false;if(!disposed)notify(); }
     }
     return load(true);
   }
@@ -157,6 +184,13 @@ export function createSummarySettingsController({ settings, exclusions, getContr
   }
   function custom(id) { return state.customDrafts[id] ?? state.draft?.customPrompts.find(item => item.id === id); }
   function rule(id) { return state.draft?.summaryCleaning.rules.find(item => item.id === id); }
+  function clearLibraryEditor() {
+    Object.assign(state, { libraryId: null, libraryName: '', libraryNameDraft: '', restoreLegacyLibrary: false,
+      libraryDraft: null, librarySelection: [], libraryMulti: false, libraryOpen: null });
+  }
+  function resetChatLibraryIds() {
+    state.chatLibraryIds = selectedLibraryIds(baseline.generation, savedLibraryIds);
+  }
   return Object.freeze({
     inspect, read, init,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -182,6 +216,25 @@ export function createSummarySettingsController({ settings, exclusions, getContr
       try {
         await narrativeRuntime.savePreferences(kind, { autoSource });
         if (!afterAwait()) return false;
+        state.status = 'ready'; state.message = '已保存。'; return true;
+      } catch (error) { if (!disposed) fail(error); return false; }
+      finally { busy = false; if (!disposed) notify(); }
+    },
+    editNarrativeInterval(value) {
+      if (!state.narrativeInterval || typeof value !== 'string' || state.autoSaving || narrativeSettings().narrativeWriteBlocked) return false;
+      return edit(() => { state.narrativeEveryDraft = value; });
+    },
+    async saveNarrativeInterval() {
+      const { narrativeAutoSources, narrativeWriteBlocked } = narrativeSettings();
+      if (!state.narrativeInterval || !editable() || state.autoSaving || narrativeWriteBlocked || !Object.values(narrativeAutoSources ?? {}).includes('event')) return false;
+      const value = parseNarrativeEvery(state.narrativeEveryDraft);
+      if (value === null || value === state.narrativeInterval.every) return false;
+      busy = true; state.status = 'saving'; state.error = null; state.message = ''; notify();
+      try {
+        await narrativeInterval.save(value);
+        if (!afterAwait()) return false;
+        state.narrativeInterval = { ...state.narrativeInterval, every: value };
+        state.narrativeEveryDraft = null;
         state.status = 'ready'; state.message = '已保存。'; return true;
       } catch (error) { if (!disposed) fail(error); return false; }
       finally { busy = false; if (!disposed) notify(); }
@@ -213,8 +266,59 @@ export function createSummarySettingsController({ settings, exclusions, getContr
     navigate(route) {
       if (!['settings', 'library', 'cleaning'].includes(route)) return false;
       return edit(() => { state.route = route; state.ruleDraft = null; state.ruleId = null;
-        if (route === 'library') { state.libraryDraft = copy(baseline.generation.eventWords); state.librarySelection = []; state.libraryMulti = false; }
-        else { state.libraryDraft = null; state.libraryOpen = null; } });
+        clearLibraryEditor(); resetChatLibraryIds(); });
+    },
+    selectChatLibrary(id, selected) {
+      if (state.route !== 'library' || !state.draft || !getEventLibraries(state.draft).some(item => item.id === id)) return false;
+      return edit(() => {
+        const ids = state.chatLibraryIds.filter(value => value !== id);
+        if (selected) ids.push(id);
+        state.chatLibraryIds = getEventLibraries(baseline.generation).map(item => item.id).filter(value => ids.includes(value));
+      });
+    },
+    previewChatLibraries() { return state.route === 'library' && edit(() => { state.route = 'library-preview'; }); },
+    cancelChatLibraries() { return state.route === 'library' && edit(resetChatLibraryIds); },
+    async saveChatLibraries() {
+      if (state.route !== 'library' || !librarySelection || !editable() || state.autoSaving) return false;
+      const ids = selectedLibraryIds(baseline.generation, state.chatLibraryIds);
+      busy = true; state.status = 'saving'; state.error = null; state.message = ''; notify();
+      try {
+        await librarySelection.save(ids);
+        if (!afterAwait()) return false;
+        if (!validateBaseline()) return false;
+        savedLibraryIds = ids; resetChatLibraryIds();
+        state.status = 'ready'; state.message = '已保存。'; return true;
+      } catch (error) { if (!disposed) fail(error); return false; }
+      finally { busy = false; if (!disposed) notify(); }
+    },
+    openLibrary(id) {
+      const library = state.draft && getEventLibraries(state.draft).find(item => item.id === id);
+      if (state.route !== 'library' || !library) return false;
+      return edit(() => {
+        clearLibraryEditor();
+        Object.assign(state, { libraryId: library.id, libraryName: library.name, libraryDraft: copy(library.words), route: 'library-edit' });
+      });
+    },
+    beginLibraryName() {
+      if (!['library', 'library-edit'].includes(state.route)) return false;
+      return edit(() => { state.libraryNameDraft = state.libraryName; state.route = 'library-name'; });
+    },
+    editLibraryName(value) {
+      return state.route === 'library-name' && typeof value === 'string' && edit(() => { state.libraryNameDraft = value; });
+    },
+    applyLibraryName() {
+      if (state.route !== 'library-name' || !editable()) return false;
+      const name = state.libraryNameDraft.trim();
+      const libraries = getEventLibraries(baseline.generation);
+      if (!name || libraries.some(item => item.id !== state.libraryId && item.name === name)) {
+        state.error = 'INVALID_SETTINGS';
+        state.message = name ? '已有同名词库。' : '请输入词库名称。';
+        notify(); return false;
+      }
+      return edit(() => {
+        state.libraryId ??= uuid(); state.libraryDraft ??= [];
+        state.libraryName = name; state.libraryNameDraft = ''; state.route = 'library-edit';
+      });
     },
     openWord(id) { return edit(() => { state.libraryOpen = state.libraryOpen === id ? null : id; }); },
     editWord(id, field, value) {
@@ -222,16 +326,42 @@ export function createSummarySettingsController({ settings, exclusions, getContr
       return edit(() => { const word = state.libraryDraft.find(word => word.id === id); word[field] = value; });
     },
     newWord() { let id = null; edit(() => { if (!state.libraryDraft) return; id = uuid(); state.libraryDraft.push({ id, name: '', definition: '', enabled: true }); state.libraryOpen = id; }); return id; },
-    moveWord(id, offset) { return edit(() => { const list = state.libraryDraft, from = list?.findIndex(word => word.id === id), to = from + offset; if (from < 0 || to < 0 || to >= list.length) return; [list[from], list[to]] = [list[to], list[from]]; }); },
+    moveWord(id, offset) { const list = state.libraryDraft; if (!list) return false; return edit(() => { const from = list.findIndex(word => word.id === id), to = from + offset; if (from < 0 || to < 0 || to >= list.length) return; [list[from], list[to]] = [list[to], list[from]]; }); },
     deleteWords(ids) { return edit(() => { state.libraryDraft = state.libraryDraft.filter(word => !ids.includes(word.id)); state.librarySelection = state.librarySelection.filter(id => !ids.includes(id)); }); },
     toggleWordMulti() { return edit(() => { state.libraryMulti = !state.libraryMulti; state.librarySelection = []; }); },
     selectWord(id, selected) { return edit(() => { state.librarySelection = state.librarySelection.filter(value => value !== id); if (selected && state.libraryDraft.some(word => word.id === id)) state.librarySelection.push(id); }); },
     toggleSelectedWords(enabled) { return edit(() => { state.libraryDraft.forEach(word => { if (state.librarySelection.includes(word.id)) word.enabled = enabled; }); }); },
-    restoreWords() { return edit(() => { state.libraryDraft = createDefaultEventWords(); state.librarySelection = []; state.libraryOpen = null; }); },
+    restoreWords() {
+      if (state.libraryId === 'legacy') return edit(() => { state.restoreLegacyLibrary = true; });
+      const defaults = getEventLibraries({ eventWords: createDefaultEventWords() }).find(item => item.id === state.libraryId);
+      if (!defaults) return false;
+      return edit(() => { state.libraryDraft = copy(defaults.words); state.librarySelection = []; state.libraryOpen = null; });
+    },
     saveLibrary() {
-      if (!state.libraryDraft) return Promise.resolve(false);
+      if (state.route !== 'library-edit' || !state.libraryDraft) return Promise.resolve(false);
       const words = copy(state.libraryDraft).map(word => ({ ...word, name: word.name.trim() }));
-      return commit(draft => { draft.eventWords = words; }, () => { state.libraryDraft = copy(words); });
+      const library = { id: state.libraryId, name: state.libraryName, words };
+      const savedIds = selectedLibraryIds(baseline.generation, savedLibraryIds);
+      const chatSelectionUnchanged = state.chatLibraryIds.length === savedIds.length && state.chatLibraryIds.every(id => savedIds.includes(id));
+      return commit(draft => {
+        const libraries = getEventLibraries(draft), index = libraries.findIndex(item => item.id === library.id);
+        if (state.restoreLegacyLibrary) {
+          const defaults = getEventLibraries({ eventWords: createDefaultEventWords() });
+          const replaced = new Set(['legacy', ...defaults.map(item => item.id)]);
+          setEventLibraries(draft, [...defaults, ...libraries.filter(item => !replaced.has(item.id))]);
+          return;
+        }
+        if (index < 0) libraries.push(library);
+        else libraries[index] = library;
+        setEventLibraries(draft, libraries);
+      }, () => {
+        if (chatSelectionUnchanged) resetChatLibraryIds();
+        else {
+          const availableIds = getEventLibraries(baseline.generation).map(item => item.id);
+          state.chatLibraryIds = state.chatLibraryIds.filter(id => availableIds.includes(id));
+        }
+        clearLibraryEditor(); state.route = 'library';
+      });
     },
     toggleQuick() { return edit(() => { state.quickOpen = !state.quickOpen; }); },
     addShortcut(index) {
@@ -265,6 +395,12 @@ export function createSummarySettingsController({ settings, exclusions, getContr
     addFloor: value => floor('add', value), removeFloor: value => floor('remove', value),
     back() {
       if (state.route === 'rule') return this.cancelRule();
+      if (state.route === 'library-preview') return edit(() => { state.route = 'library'; });
+      if (state.route === 'library-name') return edit(() => { state.libraryNameDraft = ''; state.route = state.libraryDraft ? 'library-edit' : 'library'; });
+      if (state.route === 'library-edit') return edit(() => {
+        if (state.restoreLegacyLibrary) state.restoreLegacyLibrary = false;
+        else { clearLibraryEditor(); state.route = 'library'; }
+      });
       if (state.route !== 'settings') return this.navigate('settings');
       if (busy && state.status !== 'loading') return false;
       state.promptDrafts = {}; state.customDrafts = {}; onBack(); return true;

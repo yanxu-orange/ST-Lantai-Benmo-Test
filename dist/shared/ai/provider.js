@@ -226,7 +226,7 @@ function createProvider(getConfig, transport, constant) {
       const captured=transport.captureSession(config,{taskGroup});
       return createProvider(()=>config,captured,{taskGroup,config,fingerprint:fingerprintOf(taskGroup,config)});
     },
-    async generateText({ task, messages, signal, isCurrent, maxOutputTokens } = {}) {
+    async generateText({ task, messages, signal, isCurrent, maxOutputTokens, onDispatch, onResponseModel } = {}) {
       if (typeof isCurrent !== 'function') throw new AiProviderError('request');
       assertAiCurrent(signal, isCurrent);
       const taskGroup = aiTaskGroup(task);
@@ -238,7 +238,8 @@ function createProvider(getConfig, transport, constant) {
       };
       try {
         assertAiCurrent(signal, current);
-        const text = await transport.generate({ ...request, ...(taskGroup ? {taskGroup} : {}), config, signal, isCurrent: current });
+        const text = await transport.generate({ ...request, ...(taskGroup ? {taskGroup} : {}), config, signal, isCurrent: current,
+          ...(onDispatch ? {onDispatch} : {}), ...(onResponseModel ? {onResponseModel} : {}) });
         assertAiCurrent(signal, current);
         if (typeof text !== 'string' || !text.trim()) throw new AiProviderError('empty_output');
         return { text: text.trim(), provider: Object.freeze({ source: config.source }) };

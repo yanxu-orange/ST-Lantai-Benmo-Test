@@ -2,6 +2,7 @@ import {SETTINGS_DOMAINS,emptySettings,assertSettings,settingsDomainValue,preset
 import {emptyWorkshop,assertWorkshop,validateModule,allocateCaptureTag} from './workshop/model.js';
 import {emptyNarrative,assertNarrative} from './narrative/data.js';
 import {emptySummary,assertSummaryPreferences} from './summary/data.js';
+import {eventNarrativeKinds,narrativeEvery,resetNarrativeCadence} from './summary/narrative-cadence.js';
 import {emptyCumulative,assertCumulativePreferences} from './cumulative/data.js';
 import {emptyLatest,assertLatestPreferences} from './latest/data.js';
 import {emptyTracking,assertTrackingPreferences} from './tracking/data.js';
@@ -28,12 +29,13 @@ export function globalSettingsBackup(root){
 }
 export function appearanceSettingsBackup(root){return pick(root,['theme','roundRecordMode','workshopModes']);}
 const summaryManual=['includeUser','reviewBeforeCommit','hideOriginal'],summaryAuto=['batchSize','recentFloors',...summaryManual];
+const summaryOptions=['eventLibraryIds','narrativeEvery'];
 const cumulativeManual=['includeUser','checkBeforeSave','hideSource'],cumulativeAuto=['batchSize',...cumulativeManual];
 export function chatSettingsBackup(root){
  const data={};
  for(const key of ['latest','narrative','tracking'])if(root[key])data[key]=copy(root[key].preferences);
  if(root.controls)data.controls=copy(root.controls);
- if(root.summary)data.summary={manual:pick(root.summary.preferences.manual,summaryManual),auto:pick(root.summary.preferences.auto,summaryAuto)};
+ if(root.summary)data.summary={manual:pick(root.summary.preferences.manual,summaryManual),auto:pick(root.summary.preferences.auto,summaryAuto),...pick(root.summary.preferences,summaryOptions)};
  if(root.cumulative)data.cumulative={manual:pick(root.cumulative.preferences.manual,cumulativeManual),auto:pick(root.cumulative.preferences.auto,cumulativeAuto)};
  if(root.worldDynamics)data.worldDynamics={config:copy(root.worldDynamics.config),...(root.worldDynamics.preferences?{preferences:copy(root.worldDynamics.preferences)}:{})};
  if(root.workshop)data.workshop={modules:portableModules(root.workshop.modules.filter(row=>row.scope==='chat'))};
@@ -50,7 +52,8 @@ function validateChat(data){
  for(const[key,validate]of [['latest',assertLatestPreferences],['tracking',assertTrackingPreferences],['controls',assertChatControls]])if(Object.hasOwn(data,key))validate(data[key]);
  if(Object.hasOwn(data,'narrative')){if(!object(data.narrative))fail();assertNarrative({...emptyNarrative(),preferences:copy(data.narrative)});}
  for(const [key,base,manual,auto,validate]of [['summary',emptySummary,summaryManual,summaryAuto,assertSummaryPreferences],['cumulative',emptyCumulative,cumulativeManual,cumulativeAuto,assertCumulativePreferences]])if(Object.hasOwn(data,key)){
-  exact(data[key],['manual','auto']);exact(data[key].manual,manual);exact(data[key].auto,auto);const prefs=base().preferences;validate({manual:{...prefs.manual,...data[key].manual},auto:{...prefs.auto,...data[key].auto}});
+  const options=key==='summary'?summaryOptions:[];
+  exact(data[key],['manual','auto'],options);exact(data[key].manual,manual);exact(data[key].auto,auto);const prefs=base().preferences;validate({manual:{...prefs.manual,...data[key].manual},auto:{...prefs.auto,...data[key].auto},...pick(data[key],options)});
  }
  if(Object.hasOwn(data,'worldDynamics')){exact(data.worldDynamics,['config'],['preferences']);if(data.worldDynamics.config!==null)assertWorldConfig(data.worldDynamics.config);if(Object.hasOwn(data.worldDynamics,'preferences'))assertWorldPreferences(data.worldDynamics.preferences);}
  if(Object.hasOwn(data,'workshop')){exact(data.workshop,['modules']);workshopTemplate(moduleList(data.workshop.modules,['chat']));}
@@ -130,12 +133,17 @@ export function planSettingsRestore(pack,{settings,appearance,chatRoot=null,uuid
 export function applyChatSettingsRestore(root,data){
  const next=copy(root),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const set=(key,value,empty,change)=>{if(value===undefined)return;const current=copy(root[key]??empty()),draft=change(current,value);if(!same(draft,current))draft.revision=current.revision+1;next[key]=draft;};
- for(const[key,empty]of [['summary',emptySummary],['cumulative',emptyCumulative]])set(key,data[key],empty,(current,value)=>({...current,preferences:{manual:{...current.preferences.manual,...value.manual},auto:{...current.preferences.auto,...value.auto}}}));
+ for(const[key,empty]of [['summary',emptySummary],['cumulative',emptyCumulative]])set(key,data[key],empty,(current,value)=>({...current,preferences:{...current.preferences,manual:{...current.preferences.manual,...value.manual},auto:{...current.preferences.auto,...value.auto},...(key==='summary'?pick(value,summaryOptions):{})}}));
  for(const[key,empty]of [['latest',emptyLatest],['narrative',emptyNarrative],['tracking',emptyTracking]])set(key,data[key],empty,(current,value)=>({...current,preferences:copy(value)}));
  set('worldDynamics',data.worldDynamics,emptyWorldDynamics,(current,value)=>({...current,config:copy(value.config),...(value.preferences?{preferences:copy(value.preferences)}:{})}));
  set('workshop',data.workshop,emptyWorkshop,(current,value)=>({...current,modules:copy(value.modules),captureCounters:copy(value.captureCounters)}));
  set('time',data.recognition,emptyTime,(current,value)=>({...current,recognition:copy(value)}));
  if(data.controls)next.controls=copy(data.controls);
+ if(next.summary){
+  const previous=root.summary??emptySummary();
+  const changedInterval=narrativeEvery(previous.preferences)!==narrativeEvery(next.summary.preferences);
+  const changedKinds=data.narrative&&!same(eventNarrativeKinds((root.narrative??emptyNarrative()).preferences),eventNarrativeKinds(next.narrative.preferences));
+  if(changedInterval||narrativeEvery(next.summary.preferences)>1&&changedKinds)next.summary=resetNarrativeCadence({...next.summary,revision:previous.revision+1});
+ }
  return next;
 }
-

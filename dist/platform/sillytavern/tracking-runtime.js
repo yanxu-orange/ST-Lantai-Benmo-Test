@@ -3,7 +3,7 @@ import { trackingExclusionsOf, effectiveTrackingExclusions, trackingRecordExclud
 import {DEFAULT_TRACKING_PROMPTS} from '../../domain/tracking/prompts.js';
 import {sameTarget} from '../../domain/memory/repository.js';
 import {featureGate} from '../../domain/controls/gate.js';
-import {currentTracking,prepareTrackingUpdate,applyTrackingResponseParts,addTrackingRecord,editTrackingRecord,deleteTrackingRecord,setTrackingPreferences,invalidateTrackingFloors,pruneTrackingSnapshots,setTrackingExclusionNames,setTrackingRecordExcluded} from '../../domain/tracking/data.js';
+import {currentTracking,prepareTrackingUpdate,applyTrackingResponseParts,addTrackingRecord,editTrackingRecord,deleteTrackingRecord,deleteTrackingItems,setTrackingPreferences,invalidateTrackingFloors,pruneTrackingSnapshots,setTrackingExclusionNames,setTrackingRecordExcluded} from '../../domain/tracking/data.js';
 import {TRACKING_FIELDS} from '../../domain/tracking/model.js';
 import {buildTrackingTask,parseTrackingResponseParts} from '../../domain/tracking/requests.js';
 import {buildTrackingRecall,trackingRecallPrompt} from '../../domain/tracking/recall.js';
@@ -212,6 +212,10 @@ export function createTrackingRuntime({repository,adapter,settings,getContext,ge
     },isCurrent:()=>current(target),
     rebindTarget(next){const previous=target??lastTarget;if(!previous||previous.chatId!==next.chatId||previous.rootId!==next.rootId)throw new Error('聊天已变化');if(!sameTarget(target,next)){clear();target=clone(next);selection=null;state={...state,target:clone(next),writeBlocked:true,error:'聊天已重新读取，请重新读取追踪'};notify();}},
     deleteRecord(kind,id){return mutate((domain,raw)=>{const record=currentTracking(domain,raw).records.find(row=>row.id===id);if(record?.kind!==kind)throw new Error('追踪记录已变化');return deleteTrackingRecord(domain,raw,id);},{category:kind==='item'?'items':'npcs'});},
+    deleteItems(ids){
+      const selected=Array.isArray(ids)?ids.slice():null;
+      return mutate((domain,raw)=>deleteTrackingItems(domain,raw,selected),{category:'items'});
+    },
     savePreferences(patch){
       return mutate(domain=>setTrackingPreferences(domain,{...domain.preferences,...patch}),{fresh:true,requireConfirmation:false,requireEnabled:false});
     },

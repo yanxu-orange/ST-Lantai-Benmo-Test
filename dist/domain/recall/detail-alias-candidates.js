@@ -4,7 +4,8 @@ import {
     prepareDetailQuerySurface,
     normalizeQuerySurfaceDisplay,
 } from './detail-query-surface.js';
-import { detailAliasParentText, isEligibleDetailAliasParent } from './alias-parent.js';
+import { isEligibleDetailAliasParent } from './alias-parent.js';
+import { detailAliasKey, isValidDetailAlias } from '../../shared/detail-alias.js';
 
 export const DETAIL_ALIAS_CANDIDATES_VERSION = 'detail-alias-candidates-v1';
 
@@ -17,10 +18,6 @@ function parentFactId(memoryId, detailIndex, parentDetail) {
         memoryId,
         `detail:${detailIndex}:${normalizeQuerySurfaceDisplay(parentDetail)}`,
     ]);
-}
-
-function normalizeAlias(value) {
-    return normalizeQuerySurfaceDisplay(value).toLowerCase();
 }
 
 export function normalizeDetailAliasBindings({ memories = [], bindings = [] } = {}) {
@@ -96,21 +93,17 @@ export function normalizeDetailAliasBindings({ memories = [], bindings = [] } = 
                 diagnostics.push(diagnostic('alias-not-string', bindingIndex, base));
                 return;
             }
-            const normalized = normalizeAlias(alias);
+            const normalized = detailAliasKey(alias);
             if (!normalized) {
                 diagnostics.push(diagnostic('alias-empty', bindingIndex, base));
                 return;
             }
-            if (!/^[\p{Script=Han}0-9]+$/u.test(normalized)) {
-                diagnostics.push(diagnostic('alias-not-continuous-han', bindingIndex, { ...base, alias }));
-                return;
-            }
-            if (normalized === parentModel.normalized) {
+            if (normalized === detailAliasKey(storedParent)) {
                 diagnostics.push(diagnostic('alias-equals-parent', bindingIndex, { ...base, alias }));
                 return;
             }
-            if (!detailAliasParentText(storedParent).text.includes(normalized)) {
-                diagnostics.push(diagnostic('alias-not-contiguous-in-parent', bindingIndex, { ...base, alias }));
+            if (!isValidDetailAlias(storedParent, alias)) {
+                diagnostics.push(diagnostic('alias-invalid', bindingIndex, { ...base, alias }));
                 return;
             }
             if (seen.has(normalized)) {
@@ -118,8 +111,7 @@ export function normalizeDetailAliasBindings({ memories = [], bindings = [] } = 
                 return;
             }
             seen.add(normalized);
-            aliases.push({ value: alias, normalized, aliasIndex,
-                model: buildDetailQuerySurfaceModel(alias) });
+            aliases.push({ value: alias, normalized, aliasIndex });
         });
         if (!aliases.length) return;
         accepted.push({
@@ -160,8 +152,8 @@ export function normalizeDetailAliasBindings({ memories = [], bindings = [] } = 
 
 function bestAliasMatch(relation, fragment, preparedQueries) {
     const matches = relation.aliases.flatMap(alias => {
-        const surface = preparedQueries.get(fragment).match(alias.model);
-        if (!surface.matched) return [];
+        const surface = preparedQueries.get(fragment).matchAlias(alias.normalized);
+        if (!surface) return [];
         const range = surface.usedComponents[0]?.range ?? [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER];
         return [{ alias, surface, range }];
     });

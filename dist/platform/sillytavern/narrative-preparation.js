@@ -1,4 +1,5 @@
 import {cleanSummaryFloors} from '../../domain/summary/cleaning.js';
+import {matchesSourceMetadata} from '../../domain/summary/source.js';
 import {importNarrativeProgress} from '../../domain/narrative/source-pool.js';
 import {reconcileNarrativeSource,narrativeHighWater,narrativeBatchSourceChoice} from '../../domain/narrative/data.js';
 import {prepareNarrativeUpdate,prepareCombinedNarrativeRequest,projectNarrativeMemory,estimateNarrativeTokens,narrativeCardFields} from '../../domain/narrative/source.js';
@@ -46,11 +47,19 @@ export async function prepareNarrativeBatch({domain,root,raw,range,kinds,materia
     return value;
   }:null;
   const projected=projectNarrativeBatchBase(domain,raw,{kinds,restart,index,rebuildPendingKinds,regenerateLatest});
-  if(sentFloors?.some(row=>typeof row.text!=='string')){const floors=new Set(sentFloors.map(row=>row.floor));sentFloors=cleanSummaryFloors(raw.messages.filter(row=>floors.has(row.floor)),{includeUser:true,rules});}
-  const events=projectNarrativeMemory(root,raw),tasks=[];
   const joint=materialKinds.length>1;
   const originalOnly=materialKinds.some(kind=>(summarySource??projected.preferences[kind].autoSource)==='cumulative');
   const sharedChoice=narrativeBatchSourceChoice(projected.preferences,materialKinds,{summary,summarySource});
+  if(sentFloors!==undefined&&summarySource==='event'&&sharedChoice==='original'){
+    const rowsByFloor=new Map(raw.messages.map(row=>[row.floor,row]));
+    const rows=sentFloors.map(row=>rowsByFloor.get(row.floor));
+    if(!matchesSourceMetadata(rows,sentFloors))throw new Error('已保存总结的原文来源已变化，请跳过本批');
+    sentFloors=cleanSummaryFloors(rows,{includeUser:true,rules});
+  }else if(originalOnly&&sentFloors?.some(row=>typeof row.text!=='string')){
+    const floors=new Set(sentFloors.map(row=>row.floor));
+    sentFloors=cleanSummaryFloors(raw.messages.filter(row=>floors.has(row.floor)),{includeUser:true,rules});
+  }
+  const events=projectNarrativeMemory(root,raw),tasks=[];
   const materialSelection=joint?{
     card:projected.preferences.self.readCard?narrativeCardFields(card):null,
     readOriginal:sharedChoice==='original',
@@ -59,7 +68,7 @@ export async function prepareNarrativeBatch({domain,root,raw,range,kinds,materia
   const sharedRange=summary&&joint&&!restart&&!manualRange?{...range,startFloor:Math.max(range.startFloor,Math.min(...kinds.map(kind=>narrativeHighWater(domain,kind)+1)))}:null;
   for(const kind of kinds){
     const taskRange=sharedRange??(summary&&!restart&&!manualRange?{...range,startFloor:Math.max(range.startFloor,narrativeHighWater(domain,kind)+1)}:range);
-    tasks.push(await prepareNarrativeUpdate(projected,raw,{kind,...taskRange,events,card,originalOnly,manualRange,materialSelection,sharedMaterials:joint?tasks[0]:null,...(jointBudget!==undefined?{jointBudget}:{}),...(originalOnly&&sentFloors?{sentFloors}:{}),rules,countTokens:count,deferAccounting:jointBudget!==undefined,isCurrent:()=>{guard();return true;}}));
+    tasks.push(await prepareNarrativeUpdate(projected,raw,{kind,...taskRange,events,card,originalOnly,manualRange,materialSelection,sharedMaterials:joint?tasks[0]:null,...(jointBudget!==undefined?{jointBudget}:{}),sentFloors,rules,countTokens:count,deferAccounting:jointBudget!==undefined,isCurrent:()=>{guard();return true;}}));
   }
   guard();
   if(jointBudget!==undefined){

@@ -81,6 +81,7 @@ export function inheritMemoryRoot(root,rootId,floor,{timeMessages=null}={}) {
   summary.excludedFloors=summary.excludedFloors.filter(item=>item.floor<floor);
   summary.revision=0;
   summary.progress={startFloor:Math.min(summary.progress.startFloor,floor),lastProcessedFloor:summary.batches.length?Math.max(...summary.batches.map(batch=>effectiveBatchRanges(batch,summary).actualRange.end)):null,nextBatchOrdinal:summary.batches.length?Math.max(...summary.batches.map(batch=>batch.ordinal))+1:1};
+  if(summary.narrativeCadenceStart>summary.progress.nextBatchOrdinal)summary.narrativeCadenceStart=summary.progress.nextBatchOrdinal;
   summary.preferences.manual.startFloor=Math.min(summary.preferences.manual.startFloor,floor);
   summary.preferences.manual.endFloor=null;
   summary.preferences.auto.startFloor=Math.min(summary.preferences.auto.startFloor,floor);
