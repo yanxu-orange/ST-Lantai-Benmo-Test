@@ -134,7 +134,7 @@ export function createSillyTavernAiTransport({ getContext = getSillyTavernContex
           key = null;
           const body = JSON.stringify({ chat_completion_source: 'custom', custom_url: config.endpoint,
             model: config.model, secret_id: `lantai-benmo:plugin-owned:${config.credentialId}`, custom_include_headers: authorization,
-            messages: prepared.messages, json_schema: jsonSchema ?? undefined, stream: false, n: 1, ...completionLimit(config, outputLimit) });
+            messages: prepared.messages, json_schema: jsonSchema ?? undefined, stream: false, ...completionLimit(config, outputLimit) });
           const headers = context.getRequestHeaders();
           assertAiCurrent(signal, current);
           if(onDispatch)observeModel(value=>onDispatch({model:value}),config.model,authorization);

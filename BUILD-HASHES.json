@@ -707,7 +707,7 @@
   {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "1a68ad7b978cffcfbb0ac3b45864df51bd7731d06f25c52d41218b99c673df00"
+    "sha256": "0af24d676bf5bfabbdb94e6484642dd3e78603a1c6b1a4126c72da20275be1f0"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -1331,8 +1331,8 @@
   },
   {
     "path": "dist/platform/sillytavern/ai-provider.js",
-    "bytes": 12096,
-    "sha256": "d2d543c0679ed836ee508ec3e6043f53add40212a3299e73900f23ef4d8d9c5b"
+    "bytes": 12090,
+    "sha256": "7c18fc78721624f0e64ab86b827d938e8908bea34fe1d401f954248b0874e409"
   },
   {
     "path": "dist/platform/sillytavern/api-settings-operations.js",
@@ -1747,6 +1747,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "36a20dcc5468ce3f4523ddd22f0d4ad7355673cff42e46781a8ec28ee0655a55"
+    "sha256": "dc11b844d871fd506fb16c0e7be962657de8b58a2ca33beb46c1c52ae3c50577"
   }
 ]
