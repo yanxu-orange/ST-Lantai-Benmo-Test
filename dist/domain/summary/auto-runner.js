@@ -28,7 +28,7 @@ export function createAutomaticSummaryRunner({service,repository,captureSource}=
         const outcome=await service.completed(active.taskId);
         if(run!==active||disposed)return;
         if(outcome?.status==='awaiting-user'){active.status='awaiting-user';break;}
-        if(outcome?.status!=='succeeded'){active.status='failed';active.error=outcome?.outcome==='unconfirmed'?'保存结果尚未确认，请重新读取':'本批未完成，请明确重试';break;}
+        if(outcome?.status!=='succeeded'){active.status='failed';active.error=outcome?.outcome==='unconfirmed'?'保存结果尚未确认，请重新读取':outcome?.errorMessage||'本批未完成，请明确重试';break;}
         await persist(active,{paused:false});if(!current(active))return;
         notify();
       }
@@ -46,7 +46,7 @@ export function createAutomaticSummaryRunner({service,repository,captureSource}=
     transferTask(taskId){
       const task=service.inspect(taskId),active=run;if(!active||!task||!sameTarget(active.target,task.target)||!sameTarget(task.target,repository.captureTarget()))return false;
       active.taskId=taskId;active.status='running';active.error='';active.pumping=true;notify();
-      void service.completed(taskId).then(async outcome=>{if(disposed||run!==active||active.taskId!==taskId)return;if(outcome?.status==='succeeded')await persist(active,{paused:false});active.status=outcome?.status==='awaiting-user'?'awaiting-user':outcome?.status==='succeeded'?(active.stopRequested?'stopped':'running'):'failed';if(active.status==='failed')active.error='本批未完成，请明确重试';}).catch(()=>{if(run===active&&active.taskId===taskId){active.status='failed';active.error='本批未完成，请明确重试';}}).finally(()=>{if(run===active&&active.taskId===taskId){active.pumping=false;notify();void pump(active);}});return true;
+      void service.completed(taskId).then(async outcome=>{if(disposed||run!==active||active.taskId!==taskId)return;if(outcome?.status==='succeeded')await persist(active,{paused:false});active.status=outcome?.status==='awaiting-user'?'awaiting-user':outcome?.status==='succeeded'?(active.stopRequested?'stopped':'running'):'failed';if(active.status==='failed')active.error=outcome?.errorMessage||'本批未完成，请明确重试';}).catch(()=>{if(run===active&&active.taskId===taskId){active.status='failed';active.error='本批未完成，请明确重试';}}).finally(()=>{if(run===active&&active.taskId===taskId){active.pumping=false;notify();void pump(active);}});return true;
     },
     discard(){if(run){run.status='failed';run.error='已放弃本批，请明确重试';notify();}},
     wake(){if(run?.status==='waiting'&&!run.stopRequested){if(!sameTarget(run.target,repository.captureTarget())){run.status='stopped';notify();return;}run.status='running';void pump(run);}},

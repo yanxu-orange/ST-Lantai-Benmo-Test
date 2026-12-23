@@ -8,7 +8,10 @@ const field = (label, key, value, placeholder = '') => `<label class="ui-field l
 function connectionFields(draft,preset,state,hasCredential,nameEditing){
  return `<section class="lt-stack"><div class="lt-api-presets"><label class="ui-field lt-stack"><span class="ui-field__label">方案</span><select class="ui-input" data-api-preset aria-label="方案" ${nameEditing?'hidden':''}><option value="">请选择方案</option>${draft.presets.map(item=>`<option value="${escape(item.id)}" ${item.id===draft.activePresetId?'selected':''}>${escape(item.name||'未命名方案')}</option>`).join('')}</select>${preset?`<input class="ui-input" data-api-field="name" aria-label="方案名称" value="${escape(preset.name)}" autocomplete="off" ${nameEditing?'':'hidden'}>`:''}</label>${preset?icon('edit','编辑方案名称','rename'):''}${icon('file-add','新建方案','add')}${preset?icon('trash','删除方案','delete'):''}</div>${preset?`
  ${field('API 地址','endpoint',preset.endpoint,'https://example.com/v1')}
- <label class="ui-field lt-stack"><span class="ui-field__label">密钥</span><input type="${state.keyVisible?'text':'password'}" class="ui-input" data-api-field="key" aria-label="密钥" value="" autocomplete="new-password" placeholder="${hasCredential?'留空保留现有密钥':'输入 API 密钥'}"></label><button type="button" class="ui-button ui-button--tertiary" data-api-action="toggle-key" aria-label="${state.keyVisible?'隐藏密钥':'显示密钥'}">${state.keyVisible?'隐藏密钥':'显示密钥'}</button><div data-api-delete ${state.deleteConfirm?'':'hidden'} class="lt-delete-confirmation"><p>删除当前方案？保存后生效。</p><div class="lt-entry"><button type="button" class="ui-button ui-button--tertiary" data-api-action="cancel-delete">取消</button><button type="button" class="ui-button ui-button--secondary" data-api-action="confirm-delete">确认删除</button></div></div>`:''}</section>`;
+ <label class="ui-field lt-stack"><span class="ui-field__label">密钥</span><input type="${state.keyVisible?'text':'password'}" class="ui-input" data-api-field="key" aria-label="密钥" value="" autocomplete="new-password" placeholder="${hasCredential?'留空保留现有密钥':'输入 API 密钥'}"></label><button type="button" class="ui-button ui-button--tertiary" data-api-action="toggle-key" aria-label="${state.keyVisible?'隐藏密钥':'显示密钥'}">${state.keyVisible?'隐藏密钥':'显示密钥'}</button>
+ <div class="lt-settings-row"><span class="ui-field__label">事件总结流式接收</span><button type="button" class="ui-switch" role="switch" aria-checked="${preset.eventSummaryStream === true}" aria-label="事件总结流式接收" aria-describedby="lt-api-event-stream-hint" data-api-action="toggle-event-stream"><span class="ui-switch__track" aria-hidden="true"><span class="ui-switch__knob"></span></span></button></div>
+ <p class="lt-meta" id="lt-api-event-stream-hint">后台逐步接收，收齐后统一显示。</p>
+ <div data-api-delete ${state.deleteConfirm?'':'hidden'} class="lt-delete-confirmation"><p>删除当前方案？保存后生效。</p><div class="lt-entry"><button type="button" class="ui-button ui-button--tertiary" data-api-action="cancel-delete">取消</button><button type="button" class="ui-button ui-button--secondary" data-api-action="confirm-delete">确认删除</button></div></div>`:''}</section>`;
 }
 
 export function mountApiSettingsView(container, session, { appearance } = {}) {
@@ -131,7 +134,8 @@ export function mountApiSettingsView(container, session, { appearance } = {}) {
   function endComposition(event) { composing = false; input(event); }
   function click(event) {
     if (event.target.closest('[data-appearance-action=read]')) { if (session.inspect().status !== 'saving') void appearance?.read(); return; }
-    const action = event.target.closest('[data-api-action]')?.dataset.apiAction;
+    const button = event.target.closest('[data-api-action]');
+    const action = button?.dataset.apiAction;
     if (action === 'save') { if (!appearanceBlocksApiSave()) void session.save(); }
     else if (action === 'read') void session.read();
     else if (action === 'rename') { nameEditing=true;patchName();container.querySelector('[data-api-field=name]')?.focus(); }
@@ -142,6 +146,7 @@ export function mountApiSettingsView(container, session, { appearance } = {}) {
     else if (action === 'fetch-models') void session.fetchModels();
     else if (action === 'test') void session.test();
     else if (action === 'toggle-key') session.toggleKey();
+    else if (action === 'toggle-event-stream') session.setField('eventSummaryStream', button.getAttribute('aria-checked') !== 'true');
     else if (['back', 'close', 'memory', 'time', 'workshop'].includes(action)) session.exit(action);
   }
   function patchName(){

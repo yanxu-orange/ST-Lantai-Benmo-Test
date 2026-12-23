@@ -52,11 +52,17 @@ function review(state,openLocations) {
 }
 export function mountSummaryView({container,controller,onBack=()=>{},onClose=()=>{},openSettings=()=>{}}={}) {
   let disposed=false,composing=false,pending=false,renderedScope=null,renderedPreviewScope=null,renderedRoute=null,renderedDrafts=null,renderedOpenTerms='',savedUntil=0,savedTimer=null,stopIntent=false;
+  let resetIntent=null;
   const historyStates=histories.get(controller)??new Map();histories.set(controller,historyStates);
   const seenSaved=savedNotices.get(controller)??new Set();savedNotices.set(controller,seenSaved);
   const previewStates=previewDetails.get(controller)??new Map();previewDetails.set(controller,previewStates);
   const openLocations=locationEditors.get(controller)??new Map();locationEditors.set(controller,openLocations);
   const $=selector=>container.querySelector(selector);
+  function resetProgressControls(state){
+    if(!state.canResetProgress||state.busy)return '';
+    if(resetIntent!==state.summary.revision)return button('重置总结进度','reset-progress');
+    return `<p class="lt-meta">清空本聊天的事件总结记录和进度。已启用的自动总结会按现有设置重新总结。</p><div class="lt-editor-actions">${button('取消','cancel-reset-progress')}<button type="button" class="ui-button ui-button--danger" data-summary-action="confirm-reset-progress">确认重置</button></div>`;
+  }
   function footer(state){
     const auto=state.automatic,isReview=state.route==='review',running=['starting','running','committing','narrative-running','narrative-failed'].includes(state.task?.status)||auto.status==='running',awaiting=state.task?.status==='awaiting-user';
     const canStop=state.origin==='auto'&&['running','waiting','awaiting-user'].includes(auto.status);
@@ -179,6 +185,7 @@ export function mountSummaryView({container,controller,onBack=()=>{},onClose=()=
     const state={...current},root=container.getRootNode(),active=root.activeElement,inside=container.contains(active),scroll=$('.lt-main')?.scrollTop??state.scroll;
     rememberPreview();
     const scope=JSON.stringify([state.target?.rootId,state.target?.epoch,state.origin]);
+    if(scope!==renderedScope||!state.canResetProgress||resetIntent!==state.summary?.revision)resetIntent=null;
     if(scope===renderedScope&&$('.lt-summary-history'))historyStates.set(scope,$('.lt-summary-history').open);
     state.historyOpen=historyStates.get(scope)??false;renderedScope=scope;
     renderedPreviewScope=JSON.stringify([scope,state.previewView,state.preview?.source?.fingerprint,state.preview?.stages?.map(stage=>stage.stage)]);
@@ -191,7 +198,7 @@ export function mountSummaryView({container,controller,onBack=()=>{},onClose=()=
     const details=[...container.querySelectorAll('[data-summary-event] details')].map(element=>({index:element.closest('[data-summary-event]').dataset.summaryEvent,label:element.querySelector(':scope>summary').textContent,open:element.open}));
     const isReview=state.route==='review',title=isReview?'检查总结结果':state.origin==='auto'?'自动总结':'手动总结',params=state.params??{},auto=state.automatic;
     const running=['starting','running','committing','narrative-running','narrative-failed'].includes(state.task?.status)||auto.status==='running',awaiting=state.task?.status==='awaiting-user';
-    const body=isReview?review(state,openLocations):`<section class="lt-summary-section ui-section"><h2>${state.origin==='auto'?'总结范围':'楼层范围'}</h2>${state.origin==='auto'?(['paper-letter','purple-glow'].includes(surfaceTheme(container))?`<div class="lt-summary-auto-range">${number('batchSize','每隔多少楼总结',params.batchSize)}${number('recentFloors','最近多少楼不参与总结',params.recentFloors)}</div>`:number('batchSize','每隔多少楼总结',params.batchSize)+number('recentFloors','最近多少楼不参与总结',params.recentFloors)):`<div class="lt-summary-range ui-field-grid">${number('startFloor','开始楼',params.startFloor)}${number('endFloor','结束楼',params.endFloor)}</div>`}</section><section class="lt-summary-section ui-section"><h2>生成选项</h2>${optionChoices(state.origin,params)}<div data-summary-narrative-options>${narrativeContinuationChoice(state)}</div></section>${history(state)}<div class="lt-summary-connection" data-preview-open="${state.previewOpen}"><div class="lt-summary-access ui-status-grid"><div class="ui-status-cell" data-selected="${state.previewOpen}"><span>发送内容</span>${button(state.previewOpen?'收起':'预览','preview',state.busy)}</div><div class="ui-status-cell"><span>总结进度</span><span class="ui-progress-text">${progressText(state.summary)}</span></div><div class="ui-status-cell"><span>总结设置</span>${button('打开','settings',state.busy)}</div></div>${preview(state)}</div>`;
+    const body=isReview?review(state,openLocations):`<section class="lt-summary-section ui-section"><h2>${state.origin==='auto'?'总结范围':'楼层范围'}</h2>${state.origin==='auto'?(['paper-letter','purple-glow'].includes(surfaceTheme(container))?`<div class="lt-summary-auto-range">${number('batchSize','每隔多少楼总结',params.batchSize)}${number('recentFloors','最近多少楼不参与总结',params.recentFloors)}</div>`:number('batchSize','每隔多少楼总结',params.batchSize)+number('recentFloors','最近多少楼不参与总结',params.recentFloors)):`<div class="lt-summary-range ui-field-grid">${number('startFloor','开始楼',params.startFloor)}${number('endFloor','结束楼',params.endFloor)}</div>`}</section><section class="lt-summary-section ui-section"><h2>生成选项</h2>${optionChoices(state.origin,params)}<div data-summary-narrative-options>${narrativeContinuationChoice(state)}</div></section>${history(state)}<div class="lt-summary-connection" data-preview-open="${state.previewOpen}"><div class="lt-summary-access ui-status-grid"><div class="ui-status-cell" data-selected="${state.previewOpen}"><span>发送内容</span>${button(state.previewOpen?'收起':'预览','preview',state.busy)}</div><div class="ui-status-cell"><span>总结进度</span><span class="ui-progress-text">${progressText(state.summary)}</span></div><div class="ui-status-cell"><span>总结设置</span>${button('打开','settings',state.busy)}</div></div>${resetProgressControls(state)}${preview(state)}</div>`;
     const actionMarkup=footer(state);
     replacePageMarkup(container,`<section class="lantai lt-summary-workspace ui-workspace ui-graphic-controls" data-ui-theme="${surfaceTheme(container)}"><header class="lt-header ui-header ui-header--centered">${icon('back',isReview?'放弃本批审核':'返回事件记忆','back')}<h1 class="ui-page-title">${title}</h1>${icon('close','关闭兰台本末','close')}</header><main class="lt-main lt-summary-main ui-main ui-main--summary" tabindex="-1"><p class="lt-error" role="alert" ${state.error?'':'hidden'}>${esc(state.error)}</p><p class="lt-status" role="status" ${statusMessage?'':'hidden'}>${esc(statusMessage)}</p>${body}${state.summary?.pending&&!state.taskId?button('放弃保留草稿','discard-pending',state.busy):''}${state.task?.outcome==='unconfirmed'||state.parametersUnconfirmed||state.parameterReadRequired?button('重新读取','read'):''}</main><p class="lt-saved lt-status" role="status" ${savedUntil>Date.now()?'':'hidden'}>本批总结已保存</p><footer class="lt-footer ui-action-footer">${actionMarkup}</footer></section>`);
     renderedRoute=state.route;renderedDrafts=state.drafts;renderedOpenTerms=JSON.stringify(state.openTerms);
@@ -232,6 +239,9 @@ export function mountSummaryView({container,controller,onBack=()=>{},onClose=()=
     if(target.dataset.summaryAdd){addReviewEntry(eventIndex,target.dataset.summaryAdd,target.parentElement.querySelector('input'));return;}
     if(target.dataset.summaryPreviewView){controller.previewView(target.dataset.summaryPreviewView);return;}
     const action=target.dataset.summaryAction;if(!action)return;
+    if(action==='reset-progress'){resetIntent=controller.inspect().summary.revision;render();$('[data-summary-action="cancel-reset-progress"]')?.focus();return;}
+    if(action==='cancel-reset-progress'){resetIntent=null;render();$('[data-summary-action="reset-progress"]')?.focus();return;}
+    if(action==='confirm-reset-progress'){const revision=resetIntent;resetIntent=null;await controller.resetProgress(revision);return;}
     if(action==='stop'){stopIntent=true;renderFooter('cancel-stop');return;}
     if(action==='cancel-stop'){stopIntent=false;renderFooter('stop');return;}
     if(action==='confirm-stop'){stopIntent=false;controller.stop();renderFooter();return;}

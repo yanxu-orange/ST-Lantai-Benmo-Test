@@ -34,8 +34,7 @@ export function mainSnapshot(context) {
     text: mainApi === 'textgenerationwebui' ? models(context?.textCompletionSettings) : null });
 }
 
-function readAssistantText(response) {
-  const content = response?.choices?.[0]?.message?.content;
+function readAssistantText(content) {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.map(block => {
     if (typeof block === 'string') return block;
@@ -75,6 +74,108 @@ export function prepareSillyTavernAiRequest({ task, messages, jsonSchema = null,
   return { messages: prepared, prompt: chatApi ? prepared
     : prepared.map(({ role, content }) => `[${role}]\n${content}`).join('\n\n'),
   jsonSchema: chatApi && jsonSchema ? { ...jsonSchema, ...(mainApi === 'openai' ? { returnInvalid: true } : {}) } : null };
+}
+
+// Interpret explicit host signals without forwarding response text or exceptions.
+function hostFailureCode(error) {
+  const message = (typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : '').trim();
+  const status = error?.status ?? error?.response?.status ?? Number(/^Got response status (\d{3})$/.exec(message)?.[1]);
+  const code = error?.code ?? error?.cause?.code;
+  if (code === 'insufficient_quota' || error?.quota_error === true || message === 'insufficient_quota') return status === 429 ? 'quota_429' : 'quota';
+  if (status === 401 || status === 403) return 'authentication';
+  if (status === 404) return 'endpoint';
+  if (status === 429) return 'rate_limit';
+  if (status === 408 || status === 504) return 'timeout';
+  if (code === 'ECONNRESET' || error?.errno === 'ECONNRESET') return 'connection_lost';
+  if (/^(?:request to \S+ failed, reason: )?socket hang up\.?$/i.test(message)) return 'socket_hang_up';
+  if (error?.name === 'TimeoutError' || ['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)
+    || /^(?:request timeout|gateway timeout)\.?$/i.test(message)) return 'timeout';
+  if (/^too many requests\.?$/i.test(message)) return 'rate_limit';
+  if (status === 502) return 'gateway_error';
+}
+
+const quotaFailure = result => result?.quota_error === true || result?.error?.code === 'insufficient_quota' || result?.error?.type === 'insufficient_quota';
+
+function assertCompletionSuccess(result) {
+  if (result?.error || result?.quota_error === true) {
+    const code = hostFailureCode(result.error);
+    if (quotaFailure(result)) throw new AiProviderError(['rate_limit','quota_429'].includes(code) ? 'quota_429' : 'quota');
+    throw new AiProviderError(code ?? 'http');
+  }
+}
+
+async function readStreamingCompletion(response, { signal, current, onResponseModel, authorization }) {
+  if (/^application\/(?:[\w.+-]+\+)?json\s*(?:;|$)/i.test(response.headers?.get('content-type') ?? '')) {
+    const failure = await response.json();
+    assertAiCurrent(signal, current);
+    assertCompletionSuccess(failure);
+    throw new AiProviderError('transport');
+  }
+  if (typeof response.body?.getReader !== 'function') throw new AiProviderError('transport');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const content = [];
+  let buffer = '';
+  let data = [];
+  let observedModel = false;
+  let stopped = false;
+  let ended = false;
+
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    readStream: for (;;) {
+      assertAiCurrent(signal, current);
+      let chunk;
+      try { chunk = await reader.read(); }
+      catch (error) { throw new AiProviderError(hostFailureCode(error) ?? 'stream_incomplete'); }
+      assertAiCurrent(signal, current);
+      ended = chunk.done;
+      buffer += decoder.decode(chunk.value, { stream: !ended });
+      const lineBreak = /\r\n|[\r\n]/g;
+      let lineStart = 0;
+      for (let match; (match = lineBreak.exec(buffer));) {
+        // Keep a trailing CR until the next chunk so split CRLF is one newline.
+        if (!ended && match[0] === '\r' && lineBreak.lastIndex === buffer.length) break;
+        const line = buffer.slice(lineStart, match.index);
+        lineStart = lineBreak.lastIndex;
+        if (line === 'data' || line.startsWith('data:')) {
+          data.push(line.slice(5).replace(/^ /, ''));
+          continue;
+        }
+        if (line || !data.length) continue;
+        const event = data.join('\n').trim();
+        data = [];
+        if (!event) continue;
+        if (event === '[DONE]') break readStream;
+        const result = JSON.parse(event);
+        assertCompletionSuccess(result);
+        if (!observedModel && typeof result?.model === 'string') {
+          observedModel = true;
+          observeModel(onResponseModel, result.model, authorization);
+        }
+        const choice = result?.choices?.[0];
+        const reason = choice?.finish_reason;
+        if (reason === 'length') throw new AiProviderError('output_limit');
+        if (reason != null && reason !== 'stop') throw new AiProviderError('http');
+        const text = readAssistantText(choice?.delta?.content);
+        if (stopped && text) throw new AiProviderError('transport');
+        if (text) content.push(text);
+        if (reason === 'stop') stopped = true;
+      }
+      buffer = buffer.slice(lineStart);
+      if (ended) {
+        if (stopped && !buffer && !data.length) break;
+        throw new AiProviderError('stream_incomplete');
+      }
+    }
+    if (!observedModel) observeModel(onResponseModel, null, authorization);
+    return content.join('');
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    if (!ended) cancel();
+    reader.releaseLock();
+  }
 }
 
 // Host calls and private backend routes live only in this platform adapter.
@@ -132,9 +233,10 @@ export function createSillyTavernAiTransport({ getContext = getSillyTavernContex
           if (typeof key !== 'string' || !key.trim() || key.length > 8192 || /[\u0000-\u001f\u007f-\u009f]/.test(key)) throw new AiProviderError('configuration');
           const authorization = JSON.stringify({ Authorization: `Bearer ${key}` });
           key = null;
+          const stream = config.eventSummaryStream === true && task.startsWith('event.summary.');
           const body = JSON.stringify({ chat_completion_source: 'custom', custom_url: config.endpoint,
             model: config.model, secret_id: `lantai-benmo:plugin-owned:${config.credentialId}`, custom_include_headers: authorization,
-            messages: prepared.messages, json_schema: jsonSchema ?? undefined, stream: false, ...completionLimit(config, outputLimit) });
+            messages: prepared.messages, json_schema: jsonSchema ?? undefined, stream, ...completionLimit(config, outputLimit) });
           const headers = context.getRequestHeaders();
           assertAiCurrent(signal, current);
           if(onDispatch)observeModel(value=>onDispatch({model:value}),config.model,authorization);
@@ -142,13 +244,24 @@ export function createSillyTavernAiTransport({ getContext = getSillyTavernContex
             method: 'POST', headers, signal, body,
           });
           assertAiCurrent(signal, current);
-          if (!response?.ok) throw new AiProviderError('http');
-          const result = await response.json();
-          assertAiCurrent(signal, current);
-          if (result?.error) throw new AiProviderError('http');
-          observeModel(onResponseModel,result?.model,authorization);
-          if (result?.choices?.[0]?.finish_reason === 'length') throw new AiProviderError('output_limit');
-          text = readAssistantText(result);
+          if (!response?.ok) {
+            const code = hostFailureCode(response);
+            if (code && code !== 'rate_limit' && code !== 'gateway_error') throw new AiProviderError(code);
+            let failure;
+            try { failure = await response?.json(); } catch { /* HTTP status is still authoritative. */ }
+            if (quotaFailure(failure)) throw new AiProviderError(code === 'rate_limit' ? 'quota_429' : 'quota');
+            throw new AiProviderError(code === 'rate_limit' ? code : hostFailureCode(failure?.error) ?? code ?? 'http');
+          }
+          if (stream) {
+            text = await readStreamingCompletion(response, { signal, current, onResponseModel, authorization });
+          } else {
+            const result = await response.json();
+            assertAiCurrent(signal, current);
+            assertCompletionSuccess(result);
+            observeModel(onResponseModel,result?.model,authorization);
+            if (result?.choices?.[0]?.finish_reason === 'length') throw new AiProviderError('output_limit');
+            text = readAssistantText(result?.choices?.[0]?.message?.content);
+          }
         }
         assertAiCurrent(signal, current);
         if (typeof text !== 'string' || !text.trim()) throw new AiProviderError('empty_output');
@@ -157,7 +270,7 @@ export function createSillyTavernAiTransport({ getContext = getSillyTavernContex
       } catch (error) {
         if(signal?.aborted)diagnosticStatus='cancelled';
         assertAiCurrent(signal, current);
-        throw new AiProviderError(error instanceof AiProviderError ? error.code : 'transport');
+        throw new AiProviderError(error instanceof AiProviderError ? error.code : hostFailureCode(error) ?? 'transport');
       } finally {
         try{finishDiagnostic(diagnosticStatus);}catch{/* Diagnostics cannot affect generation. */}
       }

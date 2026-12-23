@@ -429,8 +429,28 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
       if(typeof adapter.matchesSummaryTaskProof!=='function')return undefined;
       try{requireTarget(target);return adapter.matchesSummaryTaskProof(target,(root,raw)=>{matchSummary(root,target,snapshot,true);return (trackingRevision===undefined||trackingOf(comparisonRoot(root,'tracking')).revision===trackingRevision)&&matchesSummarySource(source,raw);});}catch{return false;}
     },
-    async captureSummaryView(target){const frozen=copy(target),root=await read(frozen);return freeze({target:frozen,revision:root.revision,summary:summaryOf(root),formalIds:root.events.map(event=>event.id)});},
+    async captureSummaryView(target){const frozen=copy(target),root=await read(frozen);return freeze({target:frozen,revision:root.revision,summary:summaryOf(root),formalIds:root.events.map(event=>event.id),hasActiveEvents:activeEvents(root.events).length>0});},
     async captureSummary(target){const frozen=copy(target),root=await read(frozen);return freeze({target:frozen,revision:root.revision,summary:summaryOf(root)});},
+    resetSummaryProgress(target,{expectedSummaryRevision,isCurrent}){
+      const frozen=copy(target);
+      return enqueue(async()=>{
+        const root=await read(frozen),summary=summaryOf(root);
+        const guard=current=>{
+          const stored=summaryOf(comparisonRoot(current,'summary')),pendingNarrative=current.narrative?.pendingRun;
+          if(!isCurrent()||stored.revision!==expectedSummaryRevision||activeEvents(current.events).length||stored.pending||
+            pendingNarrative?.summary&&(pendingNarrative.summarySource??'event')==='event')throw new Error('记忆、草稿或总结状态已变化，请重新查看');
+          return true;
+        };
+        guard(root);
+        if(!summary.batches.length&&summary.progress.lastProcessedFloor===null)return {status:'unchanged',root};
+        const nextSummary={...summary,revision:summary.revision+1,batches:[],
+          preferences:{...summary.preferences,manual:{...summary.preferences.manual,startFloor:0}},
+          progress:{startFloor:0,lastProcessedFloor:null,nextBatchOrdinal:1}};
+        delete nextSummary.sourcePositions;
+        delete nextSummary.narrativeCadenceStart;
+        return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,summary:nextSummary},guard,{requireConfirmation:true})};
+      });
+    },
     async captureBatch(target,id){const frozen=copy(target),root=await read(frozen),summary=summaryOf(root),batch=summary.batches.find(item=>item.id===id);if(!batch)throw new Error('没有可确认的独立批记录');return freeze({target:frozen,revision:root.revision,summary,batch:copy(batch),events:copy(root.events.filter(event=>batch.eventIds.includes(event.id)))});},
     matchesSummary(target,snapshot){try{requireTarget(target);matchSummary(assertRoot(adapter.peekConfirmed(target),target),target,snapshot);requireTarget(target);return true;}catch{return false;}},
     saveSummaryPending(target,selection,pending,options={}) {

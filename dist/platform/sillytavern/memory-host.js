@@ -836,6 +836,7 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     const task=runtime?.cumulativeService.inspect(taskId);if(!task||!sameTarget(task.target,repository.captureTarget()))return false;
     if(panel){const active=panel.shadowRoot.activeElement,value=runtime.cumulativeController.inspect();if(app?.session.state.route==='editor'||value.editDraft||value.restore||active?.matches('input,textarea,select')||panel.shadowRoot.querySelector('[data-composing=true]'))return false;}
     if(!panel)await open();
+    if(task.status==='failed')return showCumulative(task.origin==='auto'?'auto':'manual',taskId);
     // A notice may never replace another live cumulative review.
     if(runtime.cumulativeController.inspect().taskId!==taskId){if(!['succeeded','failed','stale','cancelled'].includes(task.status))return false;await app?.setMemoryType('cumulative');await runtime.cumulativeController.refresh();return true;}
     return showCumulative(task.origin==='auto'?'auto':'manual');
@@ -846,13 +847,14 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     await app?.setMemoryType('cumulative');app?.resumeCumulative();
     memoryContent.querySelector('.lt-main')?.focus({preventScroll:true});
   }
-  async function showCumulative(origin='manual'){
+  async function showCumulative(origin='manual',failedTaskId=null){
     if(!allowed('cumulative'))return false;
     if(!panel||settingsOpen||!runtime?.cumulativeController)return false;
     const target=repository.captureTarget(),serial=ticket,request=++pageRequest;
     const opened=await runtime.cumulativeController.open(origin);
     // A frozen reload view may remount its existing draft for explicit readback.
     if(!opened&&!runtime.cumulativeController.inspect().reloadInvalidated||!panel||serial!==ticket||request!==pageRequest||!sameTarget(target,repository.captureTarget()))return false;
+    if(failedTaskId&&!runtime.cumulativeController.showFailedTask(failedTaskId))return false;
     unmountSummary();unmountRecall();unmountCumulative();app?.suspendCumulative();
     memoryType='cumulative';cumulativePage=origin;cumulativePageTarget=target;
     memoryContent.hidden=true;memoryContent.inert=true;summaryContent.hidden=false;

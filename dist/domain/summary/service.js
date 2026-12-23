@@ -8,6 +8,7 @@ import { prepareBatchTracking, applyBatchTracking } from '../tracking/batch.js';
 import { parseBatchTrackingResponseParts } from '../tracking/requests.js';
 import {beginSummaryDiagnostics} from '../memory/diagnostics.js';
 import {resolveEventGeneration} from '../../shared/settings/event-libraries.js';
+import {safeAiFailureMessage} from '../../shared/ai/provider.js';
 
 // Uses the shared manager/provider. Chat transactions remain repository-owned.
 export function createEventSummaryService({repository,manager,provider,getGenerationSettings,captureSource,getTrackingContext=()=>({identities:{},allowed:{itemsEnabled:true,npcsEnabled:true}}),control=null,hideSource=null,planSummaryContinuation=null,afterSummaryCommit=null,isNarrativeKindAllowed=()=>true,retrySummaryCommit=null,skipSummaryCommit=null,getPendingNarrative=null,memoryDiagnostics=null,uuid=()=>crypto.randomUUID()}={}) {
@@ -185,6 +186,7 @@ export function createEventSummaryService({repository,manager,provider,getGenera
       if(resume)snapshot.batchId=resume.batchId;
       const execution={executionProvider,origin,operationId:snapshot.operationId,stage:'starting',selection:snapshot.selection,reviewRequired:!!resume||snapshot.params.reviewBeforeCommit,restoreOnly:options.restoreOnly===true,outcome:null,receipt:null,errorMessage:'',autoConfirmScheduled:false,pendingId:resume?.id??null,diagnostics:Object.entries(resume?.tracking?.parts?.errors??{}).flatMap(([category,message])=>message?[{kind:'tracking',category,message}]:[]),trackingParts:structuredClone(resume?.tracking?.parts??null)};
       const taskId=manager.start({key:`event-summary:${snapshot.target.chatId}`,target:snapshot.target,snapshot,validateCurrent:target=>targetCurrent(snapshot,target),validateSnapshot:sourceCurrent,worker:async ctx=>{
+        execution.errorMessage='';
         let events=structuredClone(resume?.events??[]),generatedCandidates=structuredClone(resume?.generatedCandidates??[]),completedStages=[...(resume?.completedStages??[])];
         const stages=summaryStages(ctx.snapshot.settings.generationMode);
         if(options.restoreOnly){execution.reviewRequired=true;execution.stage=resume.failedStage??'final-review';return {kind:'event-summary',events,generatedCandidates,incomplete:!!resume.nextStage,nextStage:resume.nextStage,trackingParts:execution.trackingParts};}
@@ -193,12 +195,14 @@ export function createEventSummaryService({repository,manager,provider,getGenera
         for(const stage of stages.slice(resume?(resume.nextStage===null?stages.length:stages.indexOf(resume.nextStage)):0)) {
           let output;
           try{output=await request(stage,ctx,ctx.snapshot,events,executionProvider);}catch(error){
-            if(!events.length||snapshot.origin==='regeneration'||!targetCurrent(snapshot,ctx.target)||!sourceCurrent(snapshot,ctx.target)||ctx.signal.aborted)throw error;
+            if(!targetCurrent(snapshot,ctx.target)||!sourceCurrent(snapshot,ctx.target)||ctx.signal.aborted)throw error;
+            const reason=safeAiFailureMessage(error);
+            if(!events.length||snapshot.origin==='regeneration'){execution.errorMessage=reason;throw error;}
             const now=new Date().toISOString();
             const pending={schema:1,id:execution.pendingId??snapshot.operationId,batchId:snapshot.batchId,origin:snapshot.origin,generationMode:{fast:'one',quality:'two',enhanced:'three'}[snapshot.settings.generationMode],completedStages,nextStage:stage,failedStage:stage,events,generatedCandidates,sourceSnapshot:storedSummarySource(snapshot.source),settingsEvidence:snapshot.settings,params:snapshot.params,createdAt:resume?.createdAt??now,updatedAt:now,...(snapshot.tracking?{tracking:{ticket:publicSummaryTrackingTicket(snapshot.tracking.ticket),context:durableTrackingContext(snapshot.tracking.context),parts:execution.trackingParts}}:{})};
             let receipt;
             try{receipt=await repository.saveSummaryPending(ctx.target,execution.selection,pending,{executionSnapshot:true,isCurrent:()=>!ctx.signal.aborted&&targetCurrent(snapshot,ctx.target)&&sourceCurrent(snapshot,ctx.target)});}catch(writeError){if(writeError.code==='COMMIT_UNCONFIRMED')execution.outcome='unconfirmed';execution.errorMessage=writeError.message;throw writeError;}
-            execution.selection=receipt.selection;execution.pendingId=pending.id;execution.reviewRequired=true;execution.errorMessage='后续生成失败，已保留正文；可重试后续阶段或编辑后明确采用。';
+            execution.selection=receipt.selection;execution.pendingId=pending.id;execution.reviewRequired=true;execution.errorMessage=`${reason}后续生成失败，已保留正文；可重试后续阶段或编辑后明确采用。`;
             return {kind:'event-summary',events,generatedCandidates,incomplete:true,nextStage:stage,trackingParts:execution.trackingParts};
           }
           if(stage==='fast'||stage.endsWith('Summary')) {

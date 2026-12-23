@@ -65,8 +65,10 @@ function ai(value) {
     || !(value.activePresetId === null || text(value.activePresetId))) invalid();
   const ids = new Set(), names = new Set();
   for (const preset of value.presets) {
-    exact(preset, ['id', 'name', 'endpoint', 'model', 'secretId', ...(Object.hasOwn(preset, 'capability') ? ['capability'] : []), ...(Object.hasOwn(preset,'protocol')?['protocol']:[])]);
+    const optional = ['capability', 'protocol', 'eventSummaryStream'].filter(key => Object.hasOwn(preset, key));
+    exact(preset, ['id', 'name', 'endpoint', 'model', 'secretId', ...optional]);
     if (!API_CAPABILITIES.includes(presetCapability(preset))) invalid();
+    if (Object.hasOwn(preset, 'eventSummaryStream') && typeof preset.eventSummaryStream !== 'boolean') invalid();
     if (Object.hasOwn(preset,'protocol')&&(presetCapability(preset)!=='embedding'||!['openai','voyage'].includes(preset.protocol))) invalid();
     if (!text(preset.id) || !text(preset.name) || ids.has(preset.id) || names.has(preset.name)
       || !text(preset.endpoint, true) || !text(preset.model, true) || !text(preset.secretId, true)) invalid();
@@ -303,5 +305,10 @@ export function aiConfig(root, epoch, taskGroup) {
   if(taskGroup===undefined&&source==='plugin'&&preset&&presetCapability(preset)!=='text')throw new SettingsError('TASK_CAPABILITY_MISMATCH');
   const model = explicit&&route.modelSource==='task'?route.model:explicit&&route.model?route.model:preset?.model;
   if (source !== 'plugin' || !preset?.endpoint || !model || !root.credentials.some(item => item.presetId === preset.id)) return Object.freeze({ source: null });
-  return Object.freeze({ source: 'plugin', endpoint: preset.endpoint, model, credentialId: preset.id, credentialEpoch: epoch, ...(capability === 'text' ? {} : { capability }),...(capability==='embedding'?{protocol:embeddingProtocol(model,route?.modelSource==='task'?undefined:preset.protocol)}:{}) });
+  return Object.freeze({
+    source: 'plugin', endpoint: preset.endpoint, model, credentialId: preset.id, credentialEpoch: epoch,
+    ...(canonicalGroup === 'summary' && Object.hasOwn(preset, 'eventSummaryStream') ? { eventSummaryStream: preset.eventSummaryStream } : {}),
+    ...(capability === 'text' ? {} : { capability }),
+    ...(capability === 'embedding' ? { protocol: embeddingProtocol(model, route?.modelSource === 'task' ? undefined : preset.protocol) } : {}),
+  });
 }

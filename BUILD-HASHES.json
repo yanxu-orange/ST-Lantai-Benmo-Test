@@ -1,13 +1,13 @@
 [
   {
     "path": "dist/app/api-settings-session.js",
-    "bytes": 13221,
-    "sha256": "ac4178cac637a2e4007169ad51e8eed1a2efc9c6913e8998f2e2fab0db407764"
+    "bytes": 13611,
+    "sha256": "775dfd50aec08c8189c41ecac71d2f0c174aed6b8802338bdb432671ecd280b5"
   },
   {
     "path": "dist/app/api-settings-view.js",
-    "bytes": 16635,
-    "sha256": "d5e3b5a9abb26d68a88f531413a9f02ca87ee97a1f59cf6db7fed2405d2a63d2"
+    "bytes": 17327,
+    "sha256": "8cd05b79222e3dec5b4eeb81dcbc28c59c4d8aabd181eaccc52faed4c36a7a9a"
   },
   {
     "path": "dist/app/api-settings.css",
@@ -91,8 +91,8 @@
   },
   {
     "path": "dist/app/cumulative-controller.js",
-    "bytes": 28509,
-    "sha256": "b31d05ff2a351e9eaa13d39e1a035e0566468f1d2791a617feea2a8e737c780a"
+    "bytes": 28875,
+    "sha256": "2f3985723e6ac910883efc80d6dff95005044569dea1d9c3521e1d4051857fc9"
   },
   {
     "path": "dist/app/cumulative-root-view.js",
@@ -631,8 +631,8 @@
   },
   {
     "path": "dist/app/summary-controller.js",
-    "bytes": 22069,
-    "sha256": "af05698a27c249367ff59b803ed94ce6661d62d036ee06e97d108e7fed9407a2"
+    "bytes": 23902,
+    "sha256": "9044359dc81bb1ab7550478de17c0f0a3741116d2f1c765d399317ddb823a284"
   },
   {
     "path": "dist/app/summary-settings-controller.js",
@@ -656,8 +656,8 @@
   },
   {
     "path": "dist/app/summary-view.js",
-    "bytes": 32925,
-    "sha256": "9f9ccde8e0bf44d9daf842e2a91f53891dc8d00f96f81127c2de115b2878ef45"
+    "bytes": 34062,
+    "sha256": "efbc6c483bfc725ccbc4b40f94d31a77b13f11026e4913b0affd156c1a2a3737"
   },
   {
     "path": "dist/app/tag-palette.css",
@@ -707,7 +707,7 @@
   {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "0af24d676bf5bfabbdb94e6484642dd3e78603a1c6b1a4126c72da20275be1f0"
+    "sha256": "076da3be1d93971e07cd3f8e53d9063e3fc87832901d7dcd849b7e8b69b2ecc7"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -756,8 +756,8 @@
   },
   {
     "path": "dist/domain/cumulative/auto-runner.js",
-    "bytes": 9074,
-    "sha256": "51116a183acf7514bcc89ea82c86acc42912f25bcb0b0ae5cd18a4e58d29aa68"
+    "bytes": 9096,
+    "sha256": "aa54472545a118716b7df3d54599621e1b060280834628844263e888487c7552"
   },
   {
     "path": "dist/domain/cumulative/data.js",
@@ -771,8 +771,8 @@
   },
   {
     "path": "dist/domain/cumulative/service.js",
-    "bytes": 35598,
-    "sha256": "bd0fd2cf0df64ac6077d521933cb69c59e5f02c69712785e8f87895fe8773e40"
+    "bytes": 35648,
+    "sha256": "665ebf1dcd4f52276c3cc8c20cae51b0c0180fa201afaac1865c78ff4e7f4f9e"
   },
   {
     "path": "dist/domain/cumulative/source.js",
@@ -856,8 +856,8 @@
   },
   {
     "path": "dist/domain/memory/repository.js",
-    "bytes": 69043,
-    "sha256": "e1063a50e956c16cfb8f7be87ea078bc3e2e31fb27f4a4770e01689c186d1842"
+    "bytes": 70424,
+    "sha256": "f32f75c55647ed4d4eb94f2741d35f118d63c6c1144e3376258c0f919dc9016f"
   },
   {
     "path": "dist/domain/memory/results-persistence.js",
@@ -1016,8 +1016,8 @@
   },
   {
     "path": "dist/domain/summary/auto-runner.js",
-    "bytes": 6821,
-    "sha256": "5fdb83d555f99c3a0fe288a4c188cb3ebd5699f77d7d9ff2e21ead69790d32e2"
+    "bytes": 6867,
+    "sha256": "9f7e906313484127589fc0d9a04db2726a5b81b2889e6012bf1e95d961cc89a4"
   },
   {
     "path": "dist/domain/summary/candidates.js",
@@ -1046,8 +1046,8 @@
   },
   {
     "path": "dist/domain/summary/service.js",
-    "bytes": 34512,
-    "sha256": "bf9eb74bfbce52cb42d443ba56826d430b2332426bc751db4e6318d33305a425"
+    "bytes": 34735,
+    "sha256": "7b5d70327db89f54bb377443ae4bd04472dbb548fb25388991806533c6df2087"
   },
   {
     "path": "dist/domain/summary/source-deletion.js",
@@ -1331,8 +1331,8 @@
   },
   {
     "path": "dist/platform/sillytavern/ai-provider.js",
-    "bytes": 12090,
-    "sha256": "7c18fc78721624f0e64ab86b827d938e8908bea34fe1d401f954248b0874e409"
+    "bytes": 17725,
+    "sha256": "544579cbc46927ddf395018b2211b4cecf0464a9eb14027962621be991c1987c"
   },
   {
     "path": "dist/platform/sillytavern/api-settings-operations.js",
@@ -1431,8 +1431,8 @@
   },
   {
     "path": "dist/platform/sillytavern/memory-host.js",
-    "bytes": 104358,
-    "sha256": "bf35c9e15f2051d079065fa0cb742a94423c3fe3891815f6894b2a0e66c6d25e"
+    "bytes": 104568,
+    "sha256": "0a3d75be59b8ce0f7da8edb5b577065be51464cf0ced65442510ac4f64faf1d6"
   },
   {
     "path": "dist/platform/sillytavern/memory-shell-style.js",
@@ -1656,8 +1656,8 @@
   },
   {
     "path": "dist/shared/ai/provider.js",
-    "bytes": 14103,
-    "sha256": "fd279b9bc14512ded863a09652d94002b245ecf93eebc4794702e7c1660d3b82"
+    "bytes": 15033,
+    "sha256": "2056efdb1a19cf39ce717cdc8eaf21b539d4bc5fe748ebdd5ce6c43fe5ec6434"
   },
   {
     "path": "dist/shared/ai/recall-provider.js",
@@ -1711,8 +1711,8 @@
   },
   {
     "path": "dist/shared/settings/model.js",
-    "bytes": 24489,
-    "sha256": "c94c5bf31bf5e581561dac27856d7b8eedadbd2f652009c6be9f54b422fc4a1d"
+    "bytes": 24785,
+    "sha256": "f084c289d306f30681d61a30e66f92e71144b766e9f4045bfe16f33148779d72"
   },
   {
     "path": "dist/shared/settings/repository.js",
@@ -1747,6 +1747,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "dc11b844d871fd506fb16c0e7be962657de8b58a2ca33beb46c1c52ae3c50577"
+    "sha256": "a4334360cd47cc588a649550ff047f01166d1fb7fa3a6e763434ba1989d7e62e"
   }
 ]

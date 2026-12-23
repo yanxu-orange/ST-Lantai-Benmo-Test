@@ -10,7 +10,7 @@ import {beginSummaryDiagnostics} from '../memory/diagnostics.js';
 import {prepareSummarySource} from '../summary/source.js';
 import {automaticCumulativePlan} from './auto-runner.js';
 import {publicSummaryTrackingTicket} from '../summary/data.js';
-import {AiProviderError} from '../../shared/ai/provider.js';
+import {AiProviderError,safeAiFailureMessage} from '../../shared/ai/provider.js';
 
 // Diagnose only trusted provider codes. Never forward arbitrary error text or
 // response details from the transport into the user-facing task state.
@@ -132,7 +132,7 @@ export function createCumulativeSummaryService({repository,manager,provider,capt
       record.errorMessage='保存结果尚未确认，请明确重新读取';record.outcome='unconfirmed';return;
     }
     record.errorMessage=error instanceof AiProviderError&&Object.hasOwn(AI_FAILURE_MESSAGES,error.code)
-      ?AI_FAILURE_MESSAGES[error.code]:'古法任务未完成，请检查来源与配置后明确重试';
+      ?AI_FAILURE_MESSAGES[error.code]:safeAiFailureMessage(error)||'古法任务未完成，请检查来源与配置后明确重试';
   }
   async function confirm(taskId,edited) {
     if(control&&!control.allowed()){const record=records.get(taskId);if(record)record.autoConfirmPaused=!record.reviewRequired;return {status:'paused'};}

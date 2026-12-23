@@ -7,10 +7,18 @@ const validParameters=(params,origin)=>!(!Number.isSafeInteger(params.startFloor
 export function createSummaryController({repository,service,captureSource,control=null,onCommitted=()=>{}}={}) {
   const runner=createAutomaticSummaryRunner({service,repository,captureSource}),listeners=new Set(),continuationListeners=new Set();
   let disposed=false,ticket=0,openRequest=0,visible=false,parameterQueue=Promise.resolve(),parameterFailure=null,parameterTimer=null,parameterDrafts={},previewRevision=0,continuationRevision=0;
-  const state={route:'manual',origin:'manual',target:null,summary:null,formalIds:[],params:null,parametersUnconfirmed:false,taskId:null,task:null,drafts:null,entries:{},openTerms:{},preview:null,previewOpen:false,previewView:'source',error:'',message:'',busy:false,scroll:0,narrativeContinuation:null,narrativeContinuationMode:'skip'};
+  const state={route:'manual',origin:'manual',target:null,summary:null,formalIds:[],hasActiveEvents:false,params:null,parametersUnconfirmed:false,taskId:null,task:null,drafts:null,entries:{},openTerms:{},preview:null,previewOpen:false,previewView:'source',error:'',message:'',busy:false,scroll:0,narrativeContinuation:null,narrativeContinuationMode:'skip'};
   const generationPreview=createGenerationPreview(state);
   const notify=()=>{if(!disposed)for(const listener of [...listeners])try{listener(inspect());}catch{/* display only */}};
-  const inspect=()=>({...state,drafts:state.drafts,parameterReadRequired:parameterDrafts[state.origin]?.readRequired===true,automatic:runner.inspect()});
+  const resetIdle=()=>{
+    const automatic=runner.inspect();
+    const running=sameTarget(automatic.target,state.target)&&['running','awaiting-user'].includes(automatic.status);
+    return !running&&!service.isBusy?.(state.target)&&!state.parametersUnconfirmed&&
+      !parameterDrafts[state.origin]?.readRequired&&state.task?.outcome!=='unconfirmed';
+  };
+  const canResetProgress=()=>!!state.target&&!state.hasActiveEvents&&!state.summary.pending&&
+    (state.summary.batches.length>0||state.summary.progress.lastProcessedFloor!==null)&&resetIdle();
+  const inspect=()=>({...state,drafts:state.drafts,parameterReadRequired:parameterDrafts[state.origin]?.readRequired===true,automatic:runner.inspect(),canResetProgress:canResetProgress()});
   const viewCurrent=(serial,target)=>{try{return !disposed&&serial===ticket&&sameTarget(target,state.target)&&sameTarget(target,repository.captureTarget());}catch{return false;}};
   const cancelParameterTimer=()=>{clearTimeout(parameterTimer);parameterTimer=null;};
   function selectParameters(summary,origin,preserve){
@@ -68,9 +76,9 @@ export function createSummaryController({repository,service,captureSource,contro
   async function captureView(target){
     if(repository.captureSummaryView)return repository.captureSummaryView(target);
     const selected=await repository.captureSummary(target),root=await repository.read(target);
-    return {...selected,formalIds:root.events.map(event=>event.id)};
+    return {...selected,formalIds:root.events.map(event=>event.id),hasActiveEvents:root.events.some(event=>!event.supersededBy)};
   }
-  async function refresh(){if(!state.target)return false;const target=state.target,serial=ticket;try{const captured=await captureView(target);if(disposed||serial!==ticket||!sameTarget(target,state.target)||!sameTarget(target,repository.captureTarget()))return false;state.summary=captured.summary;state.formalIds=captured.formalIds;notify();return true;}catch(error){if(!disposed&&serial===ticket&&sameTarget(target,state.target)){state.error=error.message;notify();}return false;}}
+  async function refresh(){if(!state.target)return false;const target=state.target,serial=ticket;try{const captured=await captureView(target);if(disposed||serial!==ticket||!sameTarget(target,state.target)||!sameTarget(target,repository.captureTarget()))return false;state.summary=captured.summary;state.formalIds=captured.formalIds;state.hasActiveEvents=captured.hasActiveEvents??captured.formalIds.length>0;notify();return true;}catch(error){if(!disposed&&serial===ticket&&sameTarget(target,state.target)){state.error=error.message;notify();}return false;}}
   function taskChanged(task) {
     if(disposed||!sameTarget(task.target,state.target))return;
     if(task.origin==='auto'&&runner.inspect().taskId===task.taskId&&!state.busy){state.taskId=task.taskId;}
@@ -97,7 +105,7 @@ export function createSummaryController({repository,service,captureSource,contro
       const preserve=!!state.target&&sameTarget(state.target,next);if(preserve)await queueParameters();else cancelParameterTimer();if(disposed||request!==openRequest||!sameTarget(next,repository.captureTarget()))return false;
       if(state.target&&sameTarget(state.target,next)&&state.taskId&&['starting','running','awaiting-user','committing','narrative-running','narrative-failed'].includes(service.inspect(state.taskId)?.status)){notify();return true;}
       const serial=++ticket;state.busy=true;state.error='';notify();
-      try{const selected=await captureView(next);if(disposed||serial!==ticket||!sameTarget(next,repository.captureTarget()))return false;state.target=next;state.summary=selected.summary;if(!preserve)state.parametersUnconfirmed=false;parameterFailure=null;state.formalIds=selected.formalIds;state.origin=origin;state.route=origin;selectParameters(selected.summary,origin,preserve);state.taskId=null;state.task=null;state.drafts=null;generationPreview.invalidate({close:true});state.message='';const running=runner.inspect(),observed=running.taskId?service.inspect(running.taskId):null;if(observed&&sameTarget(observed.target,next)&&['starting','running','awaiting-user','committing','narrative-running','narrative-failed'].includes(observed.status)){state.origin='auto';state.route='auto';selectParameters(selected.summary,'auto',preserve);state.taskId=observed.taskId;taskChanged(observed);return true;}const narrativeId=await service.restorePendingNarrative?.(origin);if(!viewCurrent(serial,next))return false;if(narrativeId){state.taskId=narrativeId;taskChanged(service.inspect(narrativeId));return true;}void refreshContinuation();if(selected.summary.pending){try{const id=await service.restorePending(origin);if(!viewCurrent(serial,next))return false;state.taskId=id;taskChanged(service.inspect(id));}catch(error){if(!viewCurrent(serial,next))return false;state.error=error.message;}}return true;}
+      try{const selected=await captureView(next);if(disposed||serial!==ticket||!sameTarget(next,repository.captureTarget()))return false;state.target=next;state.summary=selected.summary;if(!preserve)state.parametersUnconfirmed=false;parameterFailure=null;state.formalIds=selected.formalIds;state.hasActiveEvents=selected.hasActiveEvents??selected.formalIds.length>0;state.origin=origin;state.route=origin;selectParameters(selected.summary,origin,preserve);state.taskId=null;state.task=null;state.drafts=null;generationPreview.invalidate({close:true});state.message='';const running=runner.inspect(),observed=running.taskId?service.inspect(running.taskId):null;if(observed&&sameTarget(observed.target,next)&&['starting','running','awaiting-user','committing','narrative-running','narrative-failed'].includes(observed.status)){state.origin='auto';state.route='auto';selectParameters(selected.summary,'auto',preserve);state.taskId=observed.taskId;taskChanged(observed);return true;}const narrativeId=await service.restorePendingNarrative?.(origin);if(!viewCurrent(serial,next))return false;if(narrativeId){state.taskId=narrativeId;taskChanged(service.inspect(narrativeId));return true;}void refreshContinuation();if(selected.summary.pending){try{const id=await service.restorePending(origin);if(!viewCurrent(serial,next))return false;state.taskId=id;taskChanged(service.inspect(id));}catch(error){if(!viewCurrent(serial,next))return false;state.error=error.message;}}return true;}
       catch(error){if(!disposed&&serial===ticket)state.error=error.message;return false;}finally{if(!disposed&&serial===ticket){state.busy=false;notify();}}
     },
     changeParams(mutator,{defer=false}={}){
@@ -121,6 +129,28 @@ export function createSummaryController({repository,service,captureSource,contro
     async skipNarrative(){if(state.busy||!state.taskId)return;const id=state.taskId;await action(async current=>{const result=await service.skipNarrative(id);if(!current())return;if(!result)throw new Error('当前批次不能跳过');taskChanged(service.inspect(id));if(result.status==='succeeded')runner.afterNarrative();});},
     async retry(){if(state.busy||!state.taskId)return;const taskId=state.taskId,drafts=structuredClone(state.drafts);await action(async current=>{const id=await service.retry(taskId,drafts);if(!current())return;if(!id)throw new Error('草稿来源或配置已变化，不能重试');state.taskId=id;state.drafts=null;state.error='';if(service.inspect(id)?.origin==='auto')runner.transferTask(id);taskChanged(service.inspect(id));});},
     async regenerate(batchId){if(state.busy||service.isBusy?.())return;state.drafts=null;await action(async current=>{const id=await service.start('regeneration',{batchId});if(current()){state.taskId=id;taskChanged(service.inspect(id));}});},
+    async resetProgress(expectedSummaryRevision){
+      if(state.busy||!canResetProgress()||state.summary.revision!==expectedSummaryRevision)return;
+      const target=state.target;
+      await action(async current=>{
+        await parameterQueue;
+        if(!current())return;
+        let result;
+        try{
+          result=await repository.resetSummaryProgress(target,{expectedSummaryRevision,isCurrent:()=>current()&&resetIdle()});
+        }catch(error){
+          if(current()&&error.code==='COMMIT_UNCONFIRMED')state.parametersUnconfirmed=true;
+          throw error;
+        }
+        if(!current()||result.status!=='committed')return;
+        previewRevision++;generationPreview.invalidate({close:true});
+        state.taskId=null;state.task=null;state.drafts=null;
+        if(!await refresh()||!current())return;
+        selectParameters(state.summary,state.origin,false);
+        invalidateContinuation();void refreshContinuation();
+        state.message='已重置总结进度';
+      });
+    },
     async preview(){if(state.busy)return;const revision=++previewRevision,origin=state.origin,params=structuredClone(state.params),summary=state.summary,target=state.target;await action(async current=>{const previewCurrent=()=>current()&&revision===previewRevision;await queueParameters();if(!previewCurrent())return;if(state.parametersUnconfirmed)throw new Error('保存结果尚未确认，请重新读取');if(parameterFailure?.serial===ticket)throw parameterFailure.error;let options=params;if(origin==='auto'){const {automaticSummaryPlan}=await import('../domain/summary/auto-runner.js');if(!current())return;const plan=automaticSummaryPlan({...summary,preferences:{...summary.preferences,auto:params}},captureSource(target));if(plan.status!=='ready')throw new Error('尚无可总结的完整批次');options={...options,...plan};}if(!previewCurrent())return;await generationPreview.prepare(()=>service.preview(origin,options),previewCurrent);});},
     togglePreview(){previewRevision++;generationPreview.toggle();notify();},
     previewView(view){generationPreview.view(view);notify();},

@@ -13,12 +13,17 @@ const MESSAGES = Object.freeze({
   task_route_unresolved: '旧总结来源不同，请先在任务 API 中明确统一选择。',
   capability: '所选方案的接口能力与任务不匹配。',
   timeout: '接口等待超时，请稍后重试。',
+  connection_lost: '接口连接被重置（ECONNRESET），请检查网络或接口服务后重试。',
+  stream_incomplete: '流式响应中断，未收到完整结果。',
+  socket_hang_up: '接口连接中断（socket hang up），请检查网络或接口服务后重试。',
   mapping: '接口返回的映射或数值不完整，已放弃本次结果。',
   storage: '向量缓存未能读取或保存，请稍后重试。',
   cors_network: '网络连接失败，请检查地址、网络或浏览器跨域限制。',
   authentication: '接口认证未通过，请检查密钥和访问权限。',
   endpoint: '接口或模型未找到，请检查地址和模型。',
-  rate_limit: '接口请求过于频繁，请稍后重试。',
+  rate_limit: '接口返回 429（请求频率或额度受限），请稍后重试。',
+  quota: '接口额度不足，请检查额度后重试。',
+  quota_429: '接口返回 429（额度不足），请检查额度后重试。',
   configuration: '请先在 API 设置中选择来源并完成配置。',
   unavailable: '当前 AI 生成接口不可用，请检查 API 设置。',
   cancelled: 'AI 任务已取消。',
@@ -26,6 +31,7 @@ const MESSAGES = Object.freeze({
   request: 'AI 请求格式不正确。',
   transport: 'AI 请求失败，请检查连接后重试。',
   http: 'AI 接口返回错误，请检查连接后重试。',
+  gateway_error: '接口返回 502，酒馆未提供更具体的原因。',
   empty_output: 'AI 返回了空内容，请重试。',
   output_limit: 'AI 已达到输出上限，未能完成结果。请提高接口输出额度后重试。',
   invalid_json: 'AI 返回内容不是合法 JSON，请重试。',
@@ -42,6 +48,10 @@ export class AiProviderError extends Error {
   }
 }
 
+export function safeAiFailureMessage(error) {
+  return error instanceof AiProviderError && Object.hasOwn(MESSAGES, error.code) ? MESSAGES[error.code] : '';
+}
+
 export function assertAiCurrent(signal, isCurrent = () => true) {
   if (signal?.aborted) throw new AiProviderError('cancelled');
   let valid = false;
@@ -55,8 +65,10 @@ export function freezeAiConfig(value) {
     throw new AiProviderError('configuration');
   }
   if (value.source === 'sillytavern') return Object.freeze({ source: value.source });
+  const hasEventSummaryStream = Object.hasOwn(value, 'eventSummaryStream');
   if (![value.endpoint, value.model, value.credentialId].every(item => typeof item === 'string' && item.trim())
-    || !Number.isSafeInteger(value.credentialEpoch) || value.credentialEpoch < 0) {
+    || !Number.isSafeInteger(value.credentialEpoch) || value.credentialEpoch < 0
+    || hasEventSummaryStream && typeof value.eventSummaryStream !== 'boolean') {
     throw new AiProviderError('configuration');
   }
   let endpoint;
@@ -66,8 +78,10 @@ export function freezeAiConfig(value) {
       || endpoint.search || endpoint.hash) throw new Error();
   } catch { throw new AiProviderError('configuration'); }
   return Object.freeze({
- source: value.source, endpoint: endpoint.toString().replace(/\/$/, ''),
-    model: value.model.trim(), credentialId: value.credentialId.trim(), credentialEpoch: value.credentialEpoch });
+    source: value.source, endpoint: endpoint.toString().replace(/\/$/, ''),
+    model: value.model.trim(), credentialId: value.credentialId.trim(), credentialEpoch: value.credentialEpoch,
+    ...(hasEventSummaryStream ? { eventSummaryStream: value.eventSummaryStream } : {}),
+  });
 }
 
 // Business output allowance is separate from the tiny connection probe limit.

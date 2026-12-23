@@ -128,6 +128,12 @@ export function createCumulativeController({repository,service,runner,captureSou
     finally{if(valid()||current(ticket,state.target)){state.busy=false;notify();}}
   }
   const controller={inspect,
+    showFailedTask(taskId){
+      const task=service.inspect(taskId);
+      if(!task||task.status!=='failed'||!current(serial,task.target)||state.busy||state.editDraft||state.restore)return false;
+      if(state.taskId!==taskId&&(active(state.task)||state.task?.outcome==='unconfirmed'||!acceptTask(taskId)))return false;
+      taskChanged(task);return true;
+    },
     invalidateReload({previousTarget,nextTarget,reloadSequence:sequence}={}){
       if(disposed||!visible||!Number.isSafeInteger(sequence)||sequence<=reloadSequence||!sameTarget(previousTarget,state.target)||!sameTarget(nextTarget,repository.captureTarget())||previousTarget?.chatId!==nextTarget?.chatId||previousTarget?.rootId!==nextTarget?.rootId||!(nextTarget.epoch>previousTarget.epoch))return false;
       cancelParameterTimer();reloadSequence=sequence;reloadBinding={previousTarget:copy(previousTarget),nextTarget:copy(nextTarget),reloadSequence:sequence};serial++;opening++;state.busy=false;state.error='聊天已重新加载，请重新读取';runner.invalidateTarget?.(previousTarget);notify();return true;
