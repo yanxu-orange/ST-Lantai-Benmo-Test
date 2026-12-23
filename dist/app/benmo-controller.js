@@ -123,6 +123,7 @@ export function createBenmoController({latestRuntime,trackingRuntime,narrativeRu
     defaultTrackingPrompts:trackingRuntime.defaultPrompts,
     defaultNarrativePrompts:narrativeRuntime?.defaultPrompts,
     saveNarrativePreferences(kind,patch,options){return write(kind,()=>narrativeRuntime.savePreferences(kind,patch,options),{configuration:true});},
+    resetEmptyNarrativeProgress(kind,options){return write(kind,()=>narrativeRuntime.resetEmptyProgress(kind,options));},
     saveNarrativeEntries(kind,entries,options){return write(kind,()=>narrativeRuntime.saveEntries(kind,entries,options));},
     previewNarrative(options){previewable(options);return narrativeRuntime.preview(options);},
     previewNarrativeRequest(options){previewable(options);return narrativeRuntime.previewRequest(options);},

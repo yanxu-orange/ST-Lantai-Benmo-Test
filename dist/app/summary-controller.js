@@ -18,7 +18,9 @@ export function createSummaryController({repository,service,captureSource,contro
   };
   const canResetProgress=()=>!!state.target&&!state.hasActiveEvents&&!state.summary.pending&&
     (state.summary.batches.length>0||state.summary.progress.lastProcessedFloor!==null)&&resetIdle();
-  const inspect=()=>({...state,drafts:state.drafts,parameterReadRequired:parameterDrafts[state.origin]?.readRequired===true,automatic:runner.inspect(),canResetProgress:canResetProgress()});
+  const inspect=()=>({...state,drafts:state.drafts,parameterReadRequired:parameterDrafts[state.origin]?.readRequired===true,automatic:runner.inspect(),canResetProgress:canResetProgress(),
+    error:/^Failed to execute 'structuredClone' on 'Window': Data cannot be cloned, out of memory\.?$/i.test(state.error)
+      ?'浏览器内存不足，无法复制总结数据。请重新打开酒馆，核对总结进度后再继续。':state.error});
   const viewCurrent=(serial,target)=>{try{return !disposed&&serial===ticket&&sameTarget(target,state.target)&&sameTarget(target,repository.captureTarget());}catch{return false;}};
   const cancelParameterTimer=()=>{clearTimeout(parameterTimer);parameterTimer=null;};
   function selectParameters(summary,origin,preserve){

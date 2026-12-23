@@ -124,12 +124,14 @@ async function readStreamingCompletion(response, { signal, current, onResponseMo
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal?.addEventListener('abort', cancel, { once: true });
   try {
+    // Full source validation can snapshot the chat. Check only cancellation
+    // while reading chunks, then validate before exposing model data or text.
     readStream: for (;;) {
-      assertAiCurrent(signal, current);
+      assertAiCurrent(signal);
       let chunk;
       try { chunk = await reader.read(); }
       catch (error) { throw new AiProviderError(hostFailureCode(error) ?? 'stream_incomplete'); }
-      assertAiCurrent(signal, current);
+      assertAiCurrent(signal);
       ended = chunk.done;
       buffer += decoder.decode(chunk.value, { stream: !ended });
       const lineBreak = /\r\n|[\r\n]/g;
@@ -150,7 +152,8 @@ async function readStreamingCompletion(response, { signal, current, onResponseMo
         if (event === '[DONE]') break readStream;
         const result = JSON.parse(event);
         assertCompletionSuccess(result);
-        if (!observedModel && typeof result?.model === 'string') {
+        if (onResponseModel && !observedModel && typeof result?.model === 'string') {
+          assertAiCurrent(signal, current);
           observedModel = true;
           observeModel(onResponseModel, result.model, authorization);
         }
@@ -169,7 +172,10 @@ async function readStreamingCompletion(response, { signal, current, onResponseMo
         throw new AiProviderError('stream_incomplete');
       }
     }
-    if (!observedModel) observeModel(onResponseModel, null, authorization);
+    if (onResponseModel && !observedModel) {
+      assertAiCurrent(signal, current);
+      observeModel(onResponseModel, null, authorization);
+    }
     return content.join('');
   } finally {
     signal?.removeEventListener('abort', cancel);

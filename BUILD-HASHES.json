@@ -36,8 +36,8 @@
   },
   {
     "path": "dist/app/benmo-controller.js",
-    "bytes": 17672,
-    "sha256": "78e82df5d15ddd6f4aaf3f8f7aac22b090f08c6d80d4fbefdf6c1a20f9f31e03"
+    "bytes": 17794,
+    "sha256": "a84dd1920eb47c7268c8d976defcdaa14c85001c81970e7062aa8904f8cf8eab"
   },
   {
     "path": "dist/app/benmo-view.css",
@@ -46,8 +46,8 @@
   },
   {
     "path": "dist/app/benmo-view.js",
-    "bytes": 117171,
-    "sha256": "29973250214a05abc8db39f98d8d56cfc3ee3119233ddf5b637805fe0b541629"
+    "bytes": 118668,
+    "sha256": "8f709962a600ea5af6fe13bb327fad665adaad19b51684aedf8e64d621fe417a"
   },
   {
     "path": "dist/app/book-themes/assets/PinyonScript-OFL.txt",
@@ -211,8 +211,8 @@
   },
   {
     "path": "dist/app/memory-app.js",
-    "bytes": 63548,
-    "sha256": "6adec1d1c83aeafaa384ce8add3f84e7f84a2cd61d1e9533fe7db900ac762b08"
+    "bytes": 63960,
+    "sha256": "72403cd7afc1465ecfe983a58b6aa7c8976ef2f39c7ad7792362154f2197185b"
   },
   {
     "path": "dist/app/memory-card-time.js",
@@ -221,8 +221,8 @@
   },
   {
     "path": "dist/app/memory-session.js",
-    "bytes": 4251,
-    "sha256": "fa15fcfe43932e566f3ff47dca2b782431cce5694b58cd6799ffa48c4b2d8026"
+    "bytes": 4311,
+    "sha256": "fa6f1c62adf604ce2d981680370025b944c713450cf503c178b997a3ec6f0ccd"
   },
   {
     "path": "dist/app/memory.css",
@@ -631,8 +631,8 @@
   },
   {
     "path": "dist/app/summary-controller.js",
-    "bytes": 23902,
-    "sha256": "9044359dc81bb1ab7550478de17c0f0a3741116d2f1c765d399317ddb823a284"
+    "bytes": 24155,
+    "sha256": "9a3c059ebb9cd9b922a89201747b54035b4e21404753c6121c1cf091f9eb5797"
   },
   {
     "path": "dist/app/summary-settings-controller.js",
@@ -651,13 +651,13 @@
   },
   {
     "path": "dist/app/summary-view.css",
-    "bytes": 6713,
-    "sha256": "eb46dab1d36e962bbadf4e30a0ec1cd1e9e267e78b61e6d8d0062a5392fe26b7"
+    "bytes": 7094,
+    "sha256": "050fe214fd0b2785e7a83b701e1c8924f9d000ec42405a4752bf92381f1caf67"
   },
   {
     "path": "dist/app/summary-view.js",
-    "bytes": 34062,
-    "sha256": "efbc6c483bfc725ccbc4b40f94d31a77b13f11026e4913b0affd156c1a2a3737"
+    "bytes": 34112,
+    "sha256": "cd5220822983860f305a264eed3abd664875e82ce27e5c1bf2ff074dd46cde6e"
   },
   {
     "path": "dist/app/tag-palette.css",
@@ -707,7 +707,7 @@
   {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "076da3be1d93971e07cd3f8e53d9063e3fc87832901d7dcd849b7e8b69b2ecc7"
+    "sha256": "f46cccd05ba62636a8d11c9eb7b5f36e8d1af8c1b6961d1fd75be98073275218"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -856,8 +856,8 @@
   },
   {
     "path": "dist/domain/memory/repository.js",
-    "bytes": 70424,
-    "sha256": "f32f75c55647ed4d4eb94f2741d35f118d63c6c1144e3376258c0f919dc9016f"
+    "bytes": 71781,
+    "sha256": "a4c6d1bbd0a25294257d624ed15bb1db39163790c7c3855fef9781877d6310de"
   },
   {
     "path": "dist/domain/memory/results-persistence.js",
@@ -876,8 +876,8 @@
   },
   {
     "path": "dist/domain/narrative/data.js",
-    "bytes": 28517,
-    "sha256": "ef2fe9b4d08590d2b57fb3fc77d3cf9173b2bb4e3f6258e25477bdad17117cec"
+    "bytes": 30203,
+    "sha256": "a24b30936064fd71b5d92620b8f4691c84219aa7f7ee0164c3563b32cc6e07a2"
   },
   {
     "path": "dist/domain/narrative/prompts.js",
@@ -896,8 +896,8 @@
   },
   {
     "path": "dist/domain/narrative/rollback.js",
-    "bytes": 13617,
-    "sha256": "bd297237ad421dd291f6a204ec9fb09f00e7e0e0348a694012b27ec6acbf78ee"
+    "bytes": 14716,
+    "sha256": "f8cb0a4629060ec6c7f2da02dafdcbb2a5c596bdebd96c95d40788945b4f7f76"
   },
   {
     "path": "dist/domain/narrative/source-pool.js",
@@ -1331,8 +1331,8 @@
   },
   {
     "path": "dist/platform/sillytavern/ai-provider.js",
-    "bytes": 17725,
-    "sha256": "544579cbc46927ddf395018b2211b4cecf0464a9eb14027962621be991c1987c"
+    "bytes": 17999,
+    "sha256": "b5f7b31ce23da831625bd8dfdf85fb15eb63cec31fa301ba75275c79d08221a4"
   },
   {
     "path": "dist/platform/sillytavern/api-settings-operations.js",
@@ -1431,8 +1431,8 @@
   },
   {
     "path": "dist/platform/sillytavern/memory-host.js",
-    "bytes": 104568,
-    "sha256": "0a3d75be59b8ce0f7da8edb5b577065be51464cf0ced65442510ac4f64faf1d6"
+    "bytes": 104833,
+    "sha256": "60b16945a9ef859c5745019fbb97446945640b2467f89ed4504df90fec583e75"
   },
   {
     "path": "dist/platform/sillytavern/memory-shell-style.js",
@@ -1446,8 +1446,8 @@
   },
   {
     "path": "dist/platform/sillytavern/narrative-runtime.js",
-    "bytes": 67845,
-    "sha256": "dc3248b67f3454cdce2de4809f6826c7e8d2cc4f3730b47022b256d9ae00cd92"
+    "bytes": 71190,
+    "sha256": "4c9706e4138759074959cb2aed4d7ec99723d20c67f42a1da8c32f7a2c3d63f3"
   },
   {
     "path": "dist/platform/sillytavern/native-summary-hide.js",
@@ -1747,6 +1747,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "a4334360cd47cc588a649550ff047f01166d1fb7fa3a6e763434ba1989d7e62e"
+    "sha256": "e5469b5e12975313d842ac48e9b86d1f84bb61949ae5f5665bfed84bdae8c41b"
   }
 ]

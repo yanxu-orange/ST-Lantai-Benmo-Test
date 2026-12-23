@@ -2,6 +2,7 @@ import {replacePageMarkup} from './stable-surface.js';
 import {mainNavigation,rootTitle} from './navigation.js';
 import { surfaceTheme } from './styles/theme.js';
 import { sameTarget } from '../domain/memory/repository.js';
+import { activeEvents } from '../domain/memory/event-model.js';
 import { filterMemories, orderMemoryList } from '../domain/memory/query.js';
 import { buildTimeline } from '../domain/memory/timeline.js';
 import { detailWordError } from '../domain/memory/model.js';
@@ -24,7 +25,7 @@ const stableHash = identity => {
   return hash>>>0;
 };
 const stableAccent = (identity,offset=0) => ['pink','cyan','yellow','lilac'][(stableHash(identity)+offset)%4];
-export function mountMemoryApp(container, repository, { history: browserHistory = globalThis.history, window: browserWindow = globalThis.window, onClose = () => {}, managementService=null, managementController=null, originalAvailable=()=>false, getSettingsEpoch=null, getOriginalSnapshot=null, openSettings=()=>{},openSummary=()=>{},openSummarySettings=()=>{},openRecall=()=>{},openTime=()=>{},openWorkshop=()=>{},openBenmo=()=>{},regenerateBatch=()=>{},cumulativeController=null,initialMemoryType='event',onMemoryType=()=>{},openCumulative=()=>{},openCumulativeSettings=()=>{},availability=()=>({event:true,cumulative:true,memory:true,time:true,workshop:true}) } = {}) {
+export function mountMemoryApp(container, repository, { history: browserHistory = globalThis.history, window: browserWindow = globalThis.window, onClose = () => {}, managementService=null, managementController=null, originalAvailable=()=>false, getSettingsEpoch=null, getOriginalSnapshot=null, openSettings=()=>{},isResetIdle=()=>true,openSummary=()=>{},openSummarySettings=()=>{},openRecall=()=>{},openTime=()=>{},openWorkshop=()=>{},openBenmo=()=>{},regenerateBatch=()=>{},cumulativeController=null,initialMemoryType='event',onMemoryType=()=>{},openCumulative=()=>{},openCumulativeSettings=()=>{},availability=()=>({event:true,cumulative:true,memory:true,time:true,workshop:true}) } = {}) {
   const session = createMemorySession(repository), state = session.state;
   const management=managementController??createManagementController({service:managementService,repository,originalAvailable,getSettingsEpoch,getOriginalSnapshot});
   let managementVisible=false,refreshingManagement=false,enteringManagement=false;
@@ -137,9 +138,11 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     const summaries=[...main.querySelectorAll('summary')].map(summary=>[summary,summary.getAttribute('tabindex')]);
     const footerChildren=[...footer.children].map(element=>[element,element.hidden]);
     const node=document.createElement('section'),name=state.root.events.find(event=>event.id===ids[0])?.title||'无标题';
+    const deleting=new Set(ids),expectedEmpty=!undo&&activeEvents(state.root.events).every(item=>deleting.has(item.id));
+    const resetNotice=expectedEmpty?' 删除后，事件总结进度和记录也会清空。':'';
     node.className='lt-delete-confirmation';node.setAttribute('role','group');node.setAttribute('aria-labelledby','lt-delete-question');
-    node.innerHTML=`<p id="lt-delete-question">${undo?`恢复合并前的 ${state.draft.mergedFrom.length} 条记忆，并移除当前记忆？`:bulk?`删除选中的 ${ids.length} 条记忆？`:`删除「${escape(name)}」？`}</p><p class="lt-error" role="alert" id="lt-delete-error" hidden></p><div class="lt-editor-actions">${button('取消','cancel-delete')}<button type="button" class="ui-button ${undo?'ui-button--secondary':'ui-button--danger'}" data-action="confirm-delete">${undo?'撤销合并':'删除'}</button></div>`;
-    confirmation={ids:Object.freeze(ids),target:structuredClone(target),bulk,undo,node,controls,summaries,footerChildren,focus,scroll};
+    node.innerHTML=`<p id="lt-delete-question">${undo?`恢复合并前的 ${state.draft.mergedFrom.length} 条记忆，并移除当前记忆？`:bulk?`删除选中的 ${ids.length} 条记忆？`:`删除「${escape(name)}」？`}${resetNotice}</p><p class="lt-error" role="alert" id="lt-delete-error" hidden></p><div class="lt-editor-actions">${button('取消','cancel-delete')}<button type="button" class="ui-button ${undo?'ui-button--secondary':'ui-button--danger'}" data-action="confirm-delete">${undo?'撤销合并':'删除'}</button></div>`;
+    confirmation={expectedEmpty,ids:Object.freeze(ids),target:structuredClone(target),bulk,undo,node,controls,summaries,footerChildren,focus,scroll};
     clearSaved();noticeTicket++;state.error='';$('#lt-error').hidden=true;
     for(const [control] of controls)control.disabled=true;for(const [summary] of summaries)summary.tabIndex=-1;for(const [element] of footerChildren)element.hidden=true;
     footer.append(node);main.scrollTop=scroll;$('[data-action=cancel-delete]')?.focus({preventScroll:true});
@@ -329,7 +332,7 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
               else {state.error=result?.outcome==='unconfirmed'?'保存结果待确认，可能已经写入。请重新读取实际结果。':'撤销未完成，请检查来源后重试。';updateError();if(result?.outcome==='unconfirmed'){frozen.unconfirmed=true;frozen.node.insertAdjacentHTML('beforeend',button('重新读取','recover-undo'));}}
             }finally{state.pending=false;if(!disposed){updateDelete();if(confirmation?.unconfirmed)$('[data-action=confirm-delete]').disabled=true;}}break;
           }
-          const frozen=confirmation,work=session.removeMany(frozen.ids,frozen.target);updateDelete();
+          const frozen=confirmation,work=session.removeMany(frozen.ids,frozen.target,{expectedEmpty:frozen.expectedEmpty,isResetIdle:()=>isResetIdle(frozen.target)});updateDelete();
           try {const result=await work;if(result.applied&&!disposed&&confirmation===frozen){confirmation=null;if(frozen.bulk){for(const id of frozen.ids)selected.delete(id);pruneSelection();}else session.leave();browserHistory?.replaceState({view:rootView,lantai:'list'},'','#memory');render({focus:false});showSaved('已删除');$('.lt-main')?.focus({preventScroll:true});}}
           catch {if(!disposed&&confirmation===frozen)updateError();}
           finally {if(!disposed)updatePendingControls();}break;

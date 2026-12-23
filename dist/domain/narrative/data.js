@@ -1,7 +1,7 @@
 import {assertSummaryNarrativeContinuation} from '../summary/data.js';
 import {normalizeNarrativeStorage} from './source-pool.js';
 import {narrativeMemoryRefs} from './core.js';
-import {assertNarrativeRollback, recordNarrativeInverse, invalidateNarrativeRollback} from './rollback.js';
+import {assertNarrativeRollback, recordNarrativeInverse, invalidateNarrativeRollback, hasNarrativeEntries, provesLegacyNarrativeManualClear} from './rollback.js';
 import {compactNarrativePool, resolveNarrativeSource, importNarrativeSource, importNarrativeProgress, semanticProgress, validateNarrativePool, visitNarrativeSources} from './source-pool.js';
 import {assertRawSummarySource, durableSourceMessages, sourceFingerprint} from '../summary/source.js';
 import {DEFAULT_EDITABLE_ENTRIES, narrativeEditableEntries, clone, same, integer, text, range, exact, assertKind, mergeRanges, assertNarrativeSource, storedNarrativeSource, matchesNarrativeSource, matchesStoredNarrativeSource, narrativeMemoryRows, matchesNarrativeMemory} from './core.js';
@@ -89,21 +89,23 @@ function checkSource(snapshot, owner) {
 // Validation borrows input only for checks; normalization and ownership copies
 // remain in assertNarrative for callers that consume its returned document.
 export function validateNarrative(value) {
-  if (!exact(value, ['schema', 'revision', 'preferences', 'self', 'outline', 'progress', ...(Object.hasOwn(value??{}, 'sourcePool') ? ['sourcePool'] : []), ...(Object.hasOwn(value??{}, 'pendingRun') ? ['pendingRun'] : []), ...(Object.hasOwn(value??{}, 'highWater') ? ['highWater'] : []), ...(Object.hasOwn(value??{}, 'generationRecords') ? ['generationRecords'] : []), ...(Object.hasOwn(value??{}, 'latestGeneration') ? ['latestGeneration'] : []), ...(Object.hasOwn(value??{}, 'rollback') ? ['rollback'] : []), ...(Object.hasOwn(value??{}, 'rollbackUnavailable') ? ['rollbackUnavailable'] : [])]) || value.schema !== 1 || !integer(value.revision)
+  if (!exact(value, ['schema', 'revision', 'preferences', 'self', 'outline', 'progress', ...['sourcePool','pendingRun','highWater','generationRecords','latestGeneration','rollback','rollbackUnavailable','resetPending'].filter(key=>Object.hasOwn(value??{},key))]) || value.schema !== 1 || !integer(value.revision)
     || !exact(value.preferences, ['self', 'outline', ...(Object.hasOwn(value.preferences??{}, 'run') ? ['run'] : [])]) || !exact(value.progress, ['self', 'outline']) || !Array.isArray(value.self)) throw new Error('自述或大纲数据结构无效');
   validateNarrativePool(value);
   assertNarrativeRollback(value.rollback);
   if(value.rollbackUnavailable!==undefined&&(!exact(value.rollbackUnavailable,['self','outline'])||Object.values(value.rollbackUnavailable).some(item=>item!==null&&(!exact(item,['rebuildFrom'])||item.rebuildFrom!==0))))throw new Error('叙事回退状态无效');
   if (value.preferences.run !== undefined && (!exact(value.preferences.run, ['auto', 'batchSize', ...(Object.hasOwn(value.preferences.run, 'jointBudget') ? ['jointBudget'] : [])]) || typeof value.preferences.run.auto !== 'boolean' || !integer(value.preferences.run.batchSize, 1) || Object.hasOwn(value.preferences.run, 'jointBudget') && !integer(value.preferences.run.jointBudget, 1))) throw new Error('叙事分批设置无效');
   if (value.highWater !== undefined && (!exact(value.highWater, ['self', 'outline']) || Object.values(value.highWater).some(floor => floor !== null && !integer(floor)))) throw new Error('叙事后续起点无效');
+  if (Object.hasOwn(value,'resetPending')&&(!value.resetPending||Object.getPrototypeOf(value.resetPending)!==Object.prototype||!Object.keys(value.resetPending).length||Object.entries(value.resetPending).some(([kind,enabled])=>!['self','outline'].includes(kind)||enabled!==true))) throw new Error('叙事重置状态无效');
   for (const kind of ['self', 'outline']) assertNarrativePreferences(value.preferences[kind], kind);
   if (value.pendingRun !== undefined && value.pendingRun !== null) {
     const pending = value.pendingRun;
-    if (!exact(pending, ['ranges', 'index', 'kinds', 'failedKinds', 'restart', 'summary', 'status', ...(Object.hasOwn(pending, 'jointBudget') ? ['jointBudget'] : []), ...(Object.hasOwn(pending, 'summarySource') ? ['summarySource'] : []), ...(Object.hasOwn(pending, 'sentFloors') ? ['sentFloors'] : []), ...(Object.hasOwn(pending, 'summarySnapshot') ? ['summarySnapshot'] : []), ...['reviewBeforeCommit', 'regenerateLatest', 'manualRange', 'pauseRequested', 'review', 'pairId','summaryContinuation','rebuildPendingKinds'].filter(key => Object.hasOwn(pending, key))]) || !Array.isArray(pending.ranges) || !pending.ranges.length
+    if (!exact(pending, ['ranges', 'index', 'kinds', 'failedKinds', 'restart', 'summary', 'status', ...['jointBudget','summarySource','sentFloors','summarySnapshot','reviewBeforeCommit','regenerateLatest','manualRange','pauseRequested','review','pairId','summaryContinuation','rebuildPendingKinds','rangeKinds'].filter(key => Object.hasOwn(pending, key))]) || !Array.isArray(pending.ranges) || !pending.ranges.length
       || pending.ranges.some(item => !exact(item, ['startFloor', 'endFloor']) || !integer(item.startFloor) || !integer(item.endFloor, item.startFloor))
       || !integer(pending.index) || pending.index >= pending.ranges.length || !Array.isArray(pending.kinds) || !pending.kinds.length || new Set(pending.kinds).size !== pending.kinds.length || pending.kinds.some(kind => !['self', 'outline'].includes(kind))
       || !Array.isArray(pending.failedKinds) || new Set(pending.failedKinds).size !== pending.failedKinds.length || pending.failedKinds.some(kind => !pending.kinds.includes(kind))
       || typeof pending.restart !== 'boolean' || typeof pending.summary !== 'boolean' || !['paused', 'failed', 'awaiting-review'].includes(pending.status)) throw new Error('叙事批次断点无效');
+    if(Object.hasOwn(pending,'rangeKinds')&&(!pending.summary||pending.summaryContinuation!==undefined||!Array.isArray(pending.rangeKinds)||pending.rangeKinds.length!==pending.ranges.length||pending.rangeKinds.some(row=>!Array.isArray(row)||!row.length||new Set(row).size!==row.length||row.some(kind=>!pending.kinds.includes(kind)))||pending.failedKinds.some(kind=>!pending.rangeKinds[pending.index].includes(kind))))throw new Error('叙事批次类别无效');
     for (const key of ['reviewBeforeCommit', 'regenerateLatest', 'manualRange', 'pauseRequested']) if (Object.hasOwn(pending, key) && typeof pending[key] !== 'boolean') throw new Error('叙事批次检查选项无效');
     if (Object.hasOwn(pending, 'pairId') && !text(pending.pairId)) throw new Error('叙事批次身份无效');
     if (pending.reviewBeforeCommit && pending.summary) throw new Error('自动续接不能进入手动检查');
@@ -130,6 +132,25 @@ export function assertNarrative(value) {
   return result;
 }
 export function narrativeOf(root) { return root.narrative === undefined ? emptyNarrative() : assertNarrative(root.narrative); }
+export function canResetEmptyNarrativeProgress(domain,kind){
+  assertKind(kind);
+  return !hasNarrativeEntries(domain,kind)&&!!(domain.progress[kind]||domain.highWater?.[kind]!=null||domain.generationRecords?.[kind]?.length||domain.latestGeneration?.[kind]||domain.rollback?.[kind]||domain.rollbackUnavailable?.[kind]);
+}
+export function hasLegacyNarrativeManualClear(domain,kind){
+  return canResetEmptyNarrativeProgress(domain,kind)&&provesLegacyNarrativeManualClear(domain,kind);
+}
+export function resetEmptyNarrativeProgress(domain,kind){
+  assertKind(kind);
+  if(hasNarrativeEntries(domain,kind))throw new Error('请先删除该类别的全部条目');
+  if(domain.pendingRun?.kinds.includes(kind))throw new Error('请先处理该类别待继续或待采用的叙事批次');
+  const next=clone(domain);
+  next.progress[kind]=null;
+  for(const key of ['highWater','latestGeneration','rollback','rollbackUnavailable'])if(next[key])next[key][kind]=null;
+  if(next.generationRecords)next.generationRecords[kind]=[];
+  next.resetPending={...next.resetPending,[kind]:true};
+  compactNarrativePool(next);
+  return next;
+}
 function retainSafeProof(domain, kind, floor) {
   const progress = domain.progress[kind];
   if (!progress || progress.lastProcessedFloor < floor) return;
@@ -281,6 +302,11 @@ export function recordNarrativeGeneration(value, before, kind, {range: selectedR
   domain.latestGeneration[kind] = {recordId: id, pairId, baseline: regenerateLatest ? {...clone(old.baseline), progress: importNarrativeProgress(domain, old.baseline.progress, previous)} : {entries: clone(previous[kind]), progress: importNarrativeProgress(domain, previous.progress[kind], previous)}, range: clone(selectedRange), sourceSnapshot: clone(progress.sourceSnapshot)};
   // Replaying a historical range must never move the automatic continuation cursor backward.
   domain.highWater = {...(domain.highWater ?? {self: null, outline: null}), [kind]: Math.max(narrativeHighWater(previous, kind), narrativeHighWater(domain, kind))};
+  const other=kind==='self'?'outline':'self';
+  if(domain.resetPending?.[kind]&&narrativeHighWater(domain,kind)>=narrativeHighWater(domain,other)){
+    delete domain.resetPending[kind];
+    if(!Object.keys(domain.resetPending).length)delete domain.resetPending;
+  }
   recordNarrativeInverse(domain, assertNarrative(persistedBefore), kind, {range:selectedRange,pairId,nonlinear:nonlinear||regenerateLatest});
   return assertNarrative(domain);
 }

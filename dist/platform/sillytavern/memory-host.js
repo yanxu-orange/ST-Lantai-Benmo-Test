@@ -1097,7 +1097,11 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
       if(!allowed('memory')){if(allowed('time'))await openTime();else if(allowed('workshop'))await openWorkshop();else if(allowed('benmo'))await openBenmo();else openSettings();syncAppearance();return;}
       if(!allowed(memoryType))memoryType=allowed('event')?'event':'cumulative';
       const memoryProof=captureMemoryRead();
-      app = mountMemoryApp(memoryContent, repository, { history: null, window: null, onClose: close,
+      app = mountMemoryApp(memoryContent, repository, {
+        isResetIdle:target=>{
+          const runner=runtime?.summaryController?.runner.inspect();
+          return !runtime?.summaryService?.isBusy(target)&&!(runner?.target?.chatId===target.chatId&&['running','awaiting-user'].includes(runner.status));
+        }, history: null, window: null, onClose: close,
         managementService: runtime?.service, managementController: runtime?.controller,
         getSettingsEpoch: () => runtime.getGenerationSettings('event').epoch,
         getOriginalSnapshot: runtime?.getOriginalSnapshot, originalAvailable: runtime?.originalAvailable, openSettings,

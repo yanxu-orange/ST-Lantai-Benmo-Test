@@ -42,6 +42,23 @@ function select(root, ids, hidden = false) {
   if (events.some(event => !event || !hidden && event.supersededBy)) throw new Error('所选记忆已变化，请重新读取');
   return events;
 }
+function hasSummaryProgress(summary) {
+  const {startFloor,lastProcessedFloor,nextBatchOrdinal}=summary.progress;
+  return summary.batches.length>0||startFloor!==0||lastProcessedFloor!==null||nextBatchOrdinal!==1||summary.narrativeCadenceStart!==undefined;
+}
+function requireNoPendingEventSummary(root, summary) {
+  const pendingNarrative=root.narrative?.pendingRun;
+  if(summary?.pending||pendingNarrative?.summary&&(pendingNarrative.summarySource??'event')==='event')
+    throw new Error('请先处理待完成的事件总结或联动草稿');
+}
+function clearedSummaryProgress(summary) {
+  const next={...summary,revision:summary.revision+1,batches:[],
+    preferences:{...summary.preferences,manual:{...summary.preferences.manual,startFloor:0}},
+    progress:{startFloor:0,lastProcessedFloor:null,nextBatchOrdinal:1}};
+  delete next.sourcePositions;
+  delete next.narrativeCadenceStart;
+  return next;
+}
 function matchSnapshot(root, target, snapshot, hidden = false) {
   if (!snapshot || !sameTarget(target, snapshot.target) || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0 || !Array.isArray(snapshot.events)) throw new Error('来源快照无效');
   const ids = [...selectedIds(snapshot.events.map(event => event?.id), true)];
@@ -443,11 +460,7 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
         };
         guard(root);
         if(!summary.batches.length&&summary.progress.lastProcessedFloor===null)return {status:'unchanged',root};
-        const nextSummary={...summary,revision:summary.revision+1,batches:[],
-          preferences:{...summary.preferences,manual:{...summary.preferences.manual,startFloor:0}},
-          progress:{startFloor:0,lastProcessedFloor:null,nextBatchOrdinal:1}};
-        delete nextSummary.sourcePositions;
-        delete nextSummary.narrativeCadenceStart;
+        const nextSummary=clearedSummaryProgress(summary);
         return {status:'committed',root:await commit(frozen,root,{...root,revision:root.revision+1,summary:nextSummary},guard,{requireConfirmation:true})};
       });
     },
@@ -637,14 +650,26 @@ export function createRepository(adapter, now = () => new Date().toISOString()) 
         return {status:'committed',root:await commit(frozen,root,next,guard),removed:selected.size};
       });
     },
-    removeMany(target, ids) {
+    removeMany(target, ids, {expectedEmpty,isResetIdle=()=>true}={}) {
       const frozenTarget = copy(target), selected = selectedIds(ids);
       return enqueue(async () => {
         const root = await read(frozenTarget), events = select(root, [...selected]);
         const deleted = events.filter(event => event.mergedFrom).map(event => event.id);
         const next = { ...root, revision: root.revision + 1, events: root.events.filter(event => !selected.has(event.id)) };
         if (deleted.length) next.deletedMergeIds = [...(root.deletedMergeIds ?? []), ...deleted];
-        return { root: await commit(frozenTarget, root, next), removed: selected.size };
+        const emptied=!activeEvents(next.events).length;
+        if(expectedEmpty!==undefined&&expectedEmpty!==emptied)throw new Error('记忆数量已变化，请重新确认删除');
+        const summary=emptied?root.summary:undefined;
+        const reset=!!summary&&(hasSummaryProgress(summary)||summary.preferences.manual.startFloor!==0);
+        const guard=current=>{
+          if(emptied){
+            if(!isResetIdle())throw new Error('请先结束正在进行的事件总结');
+            requireNoPendingEventSummary(current,current.summary);
+          }
+          return true;
+        };
+        if(reset)next.summary=clearedSummaryProgress(summary);
+        return { root: await commit(frozenTarget, root, next, guard, {requireConfirmation:reset}), removed: selected.size };
       });
     },
     save(target, draft) {

@@ -1,6 +1,6 @@
 import {DEFAULT_NARRATIVE_INJECTION_PROMPTS} from '../domain/narrative/prompts.js';
 import {estimateNarrativeTokens} from '../domain/narrative/source.js';
-import {narrativeSourceChoice} from '../domain/narrative/data.js';
+import {canResetEmptyNarrativeProgress, narrativeSourceChoice} from '../domain/narrative/data.js';
 import {narrativeEditableEntries} from '../domain/narrative/core.js';
 import {isBuiltInNarrativePrompt, narrativeMaterialGroups, narrativeMemoryTime} from '../domain/narrative/requests.js';
 import {summaryPreviewSource,summaryPreviewPrompt,summaryPreviewStage,summaryPreviewTabs,summaryPreviewPanel} from './shared-ui/summary-preview.js';
@@ -28,7 +28,7 @@ const aliases = value => [...new Set((Array.isArray(value) ? value : String(valu
 export async function mountBenmoView({container: app, controller, availability = () => ({}), onNavigate = () => {}, onClose = () => {}, onOpenCleaning = null, isCurrent = () => true, prepare, initialState = {}} = {}) {
   initialState ??= {};
   const lifetime = new AbortController();
-  const revalidationActions = new Set(['select-items','select-all-items','delete-items','save','delete-narrative','delete-record','toggle-excluded','restore-excluded','new','generate','generate-narrative','preview-narrative','save-narrative-budget','start-narrative','continue-narrative','retry-narrative','skip-narrative','pause-narrative','confirm-narrative-review','regenerate-narrative','manual-summary','start-backfill']);
+  const revalidationActions = new Set(['select-items','select-all-items','delete-items','save','reset-narrative-progress','delete-narrative','delete-record','toggle-excluded','restore-excluded','new','generate','generate-narrative','preview-narrative','save-narrative-budget','start-narrative','continue-narrative','retry-narrative','skip-narrative','pause-narrative','confirm-narrative-review','regenerate-narrative','manual-summary','start-backfill']);
   const revalidationControls = new Map();
   let value = {}, loading = true, loadFailed = false, initializing = true, revalidating = false;
   let disposed = false, suspended = false, acting = false, composing = false;
@@ -354,9 +354,11 @@ export async function mountBenmoView({container: app, controller, availability =
     const floor = narrativeData().progress?.[kind]?.lastProcessedFloor;
     const entries = kind === 'self' ? result.flatMap(character => character.entries ?? []) : result;
     const hasEntries = entries.length > 0;
+    const resetAction = !hasEntries && narrativeData().progress && controller.resetEmptyNarrativeProgress && canResetEmptyNarrativeProgress(narrativeData(),kind)
+      ? button('重置生成进度','reset-narrative-progress',blocked()?'disabled':'') : '';
     const bodyTokens = estimateNarrativeTokens(entries.map(entry => entry.text).join('\n\n'));
     const entryMarkup = entry => `<article class="record benmo-narrative-entry"><div class="row"><span class="meta">${esc(rangesText(entry.sources))}</span>${button('编辑', 'edit-narrative', `data-id="${esc(entry.id)}"`)}</div><p class="reading">${esc(entry.text)}</p></article>`;
-    return `<div class="row"><span class="meta">${Number.isSafeInteger(floor) ? `已处理至第 ${floor} 楼` : hasEntries ? '当前聊天' : '尚未生成'} · 约 ${bodyTokens} token</span><div class="actions">${textEntry('设置', 'settings-narrative')}${button('生成', 'generate-narrative', '', 'secondary')}</div></div>${narrativeRunStatus() ? `<p class="meta" role="status">${esc(narrativeRunStatus())}</p><div class="actions">${narrativeRunActions()}</div>` : ''}${info.error && info.error !== (error || value.error) ? `<p class="lt-error" role="alert">${esc(info.error)}</p>` : ''}<div class="section">${kind === 'self' ? result.filter(character => character.entries?.length).map(character => { const selected = preferences.characters?.find(row => row.id === character.id); return `<section class="section benmo-narrative-group"><div class="row"><h2>${esc(character.name)}</h2><span class="meta">${selected ? selected.inject ? '每轮注入' : '未选择注入' : '保留的历史自述'}</span></div>${character.entries.map(entryMarkup).join('')}</section>`; }).join('') : result.map(entryMarkup).join('')}${hasEntries ? '' : `<p class="meta">暂无${TABS[kind]}</p>`}</div>${narrativeUsage()}`;
+    return `<div class="row"><span class="meta">${Number.isSafeInteger(floor) ? `已处理至第 ${floor} 楼` : hasEntries ? '当前聊天' : '尚未生成'} · 约 ${bodyTokens} token</span><div class="actions">${textEntry('设置', 'settings-narrative')}${button('生成', 'generate-narrative', '', 'secondary')}</div></div>${narrativeRunStatus() ? `<p class="meta" role="status">${esc(narrativeRunStatus())}</p><div class="actions">${narrativeRunActions()}</div>` : ''}${info.error && info.error !== (error || value.error) ? `<p class="lt-error" role="alert">${esc(info.error)}</p>` : ''}<div class="section">${kind === 'self' ? result.filter(character => character.entries?.length).map(character => { const selected = preferences.characters?.find(row => row.id === character.id); return `<section class="section benmo-narrative-group"><div class="row"><h2>${esc(character.name)}</h2><span class="meta">${selected ? selected.inject ? '每轮注入' : '未选择注入' : '保留的历史自述'}</span></div>${character.entries.map(entryMarkup).join('')}</section>`; }).join('') : result.map(entryMarkup).join('')}${hasEntries ? '' : `<p class="meta">暂无${TABS[kind]}</p>${resetAction}`}</div>${narrativeUsage()}`;
   }
   function clearNarrativePreview() { generationPreview.invalidate({close:true}); }
   const activeNarrativeKinds = () => ['running','paused','failed','awaiting-review'].includes(narrativeRun().status) ? narrativeRun().kinds ?? narrativeKinds ?? [state.tab] : narrativeKinds ?? [state.tab];
@@ -1022,9 +1024,22 @@ export async function mountBenmoView({container: app, controller, availability =
         toast(excluded ? '已暂停此记录追踪' : selectedRecord()?.excluded ? '已移除记录暂停；名称排除仍生效' : '已恢复追踪，不回补历史');
         return;
       }
+      if (action === 'reset-narrative-progress' && state.route === 'list' && ['self','outline'].includes(state.tab) && !blocked()) {
+        const kind=state.tab, token=epoch, target=clone(value.target), previous=clone(narrativeResults()), revision=narrativeData().revision;
+        if(!canResetEmptyNarrativeProgress(narrativeData(),kind))return;
+        confirm(`清空${TABS[kind]}的生成进度和记录？设置将保留。`,async()=>{
+          if(blocked()||epoch!==token||!same(target,value.target)||revision!==narrativeData().revision)throw new Error('聊天或资料已变化，请重新读取后修改');
+          const next=await controller.resetEmptyNarrativeProgress(kind,{original:previous,expectedRevision:revision});
+          if(disposed)return;
+          apply(next);
+          if(epoch!==token||suspended)return;
+          dialog=null;render();toast('已重置生成进度');
+        },{confirmLabel:'确认重置',confirmTone:'danger'});return;
+      }
       if (action === 'delete-narrative' && state.route === 'narrative-edit' && draft && !blocked()) {
         const kind = state.tab, entryId = draft.id, previous = clone(original), token = epoch, target = clone(narrativeDraftTarget);
-        confirm(`删除这条${TABS[kind]}？`, async () => {
+        const last = (kind === 'self' ? previous.flatMap(row=>row.entries) : previous).length === 1;
+        confirm(last ? `删除最后一条${TABS[kind]}？该项的生成进度和记录也会清空。` : `删除这条${TABS[kind]}？`, async () => {
           if (blocked() || epoch !== token || !same(target, value.target)) throw new Error('聊天或资料已变化，请重新读取后修改');
           const remove = entries => entries.filter(entry => entry.id !== entryId);
           const entries = kind === 'self' ? previous.map(character => ({...character, entries: remove(character.entries)})) : remove(previous);

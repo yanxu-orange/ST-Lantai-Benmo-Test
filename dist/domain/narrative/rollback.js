@@ -70,6 +70,24 @@ export function recordNarrativeManual(next,before,kind){
   next.rollback[kind]=history?clone(history):{boundary:before.progress[kind]?.lastProcessedFloor??null,operations:[]};
   next.rollback[kind].operations.push({type:'manual',content});return next;
 }
+export function hasNarrativeEntries(domain,kind){
+  return kind==='outline'?domain.outline.length>0:domain.self.some(row=>row.entries.length>0);
+}
+export function provesLegacyNarrativeManualClear(domain,kind){
+  if(hasNarrativeEntries(domain,kind))return false;
+  const operation=domain.rollback?.[kind]?.operations.at(-1);
+  if(operation?.type!=='manual')return false;
+  // A saved AI response owns a generation operation or replaces the journal
+  // boundary. Only a trailing manual inverse can prove an explicit deletion.
+  const removedEntry=operation.content.some(item=>item.before?.row&&item.after===null&&
+    (kind==='outline'||item.id.startsWith('e:')));
+  if(!removedEntry)return false;
+  try{
+    const prior=clone(domain);
+    setContent(prior,kind,undoRows(contentRows(domain,kind),operation.content));
+    return hasNarrativeEntries(prior,kind);
+  }catch{return false;}
+}
 export function recordNarrativeInverse(next,before,kind,{range,pairId,nonlinear=false}){
   const previous=before.progress[kind],current=next.progress[kind],end=previous?.lastProcessedFloor??-1;
   const initial=!previous&&!contentRows(before,kind).length;
@@ -100,6 +118,9 @@ export function rollbackNarrativeTail(value,deletion){
   };
   delete domain.rollbackUnavailable;
   for(const kind of kinds){
+    // An old explicit clear still owns its empty result if a verified tail
+    // deletion arrives before the runtime can repair the saved category.
+    if(provesLegacyNarrativeManualClear(domain,kind))continue;
     const progress=domain.progress[kind];
     if(!progress){
       if((kind==='outline'?domain.outline:domain.self.flatMap(row=>row.entries)).some(entry=>entry.sources.some(range=>range.end>=first)))clearAffected(kind);

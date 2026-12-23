@@ -60,8 +60,9 @@ export function mountSummaryView({container,controller,onBack=()=>{},onClose=()=
   const $=selector=>container.querySelector(selector);
   function resetProgressControls(state){
     if(!state.canResetProgress||state.busy)return '';
-    if(resetIntent!==state.summary.revision)return button('重置总结进度','reset-progress');
-    return `<p class="lt-meta">清空本聊天的事件总结记录和进度。已启用的自动总结会按现有设置重新总结。</p><div class="lt-editor-actions">${button('取消','cancel-reset-progress')}<button type="button" class="ui-button ui-button--danger" data-summary-action="confirm-reset-progress">确认重置</button></div>`;
+    return `<section class="lt-summary-reset">${resetIntent!==state.summary.revision
+      ? button('重置总结进度','reset-progress')
+      : `<p class="lt-meta">清空本聊天的事件总结记录和进度。已启用的自动总结会按现有设置重新总结。</p><div class="lt-editor-actions">${button('取消','cancel-reset-progress')}<button type="button" class="ui-button ui-button--danger" data-summary-action="confirm-reset-progress">确认重置</button></div>`}</section>`;
   }
   function footer(state){
     const auto=state.automatic,isReview=state.route==='review',running=['starting','running','committing','narrative-running','narrative-failed'].includes(state.task?.status)||auto.status==='running',awaiting=state.task?.status==='awaiting-user';

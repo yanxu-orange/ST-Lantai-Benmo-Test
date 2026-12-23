@@ -36,10 +36,10 @@ export function createMemorySession(repository) {
       }).catch(error=>{if(ticket===token)state.error=error.message;throw error;}).finally(()=>{saving=null;state.pending=false;});
       return saving;
     },
-    removeMany(ids, frozenTarget) {
+    removeMany(ids, frozenTarget, {expectedEmpty,isResetIdle}={}) {
       if(saving)return saving;
       const ticket=token,target=structuredClone(frozenTarget),selected=[...ids];state.error='';state.pending=true;
-      saving=Promise.resolve().then(()=>repository.removeMany(target,selected)).then(result=>{
+      saving=Promise.resolve().then(()=>repository.removeMany(target,selected,{expectedEmpty,isResetIdle})).then(result=>{
         const applied=ticket===token&&state.route!=='closed'&&sameTarget(target,state.target)&&sameTarget(target,repository.captureTarget());
         if(applied&&(!state.root||state.root.revision<=result.root.revision))state.root=result.root;
         return {...result,applied};
