@@ -65,10 +65,11 @@ function ai(value) {
     || !(value.activePresetId === null || text(value.activePresetId))) invalid();
   const ids = new Set(), names = new Set();
   for (const preset of value.presets) {
-    const optional = ['capability', 'protocol', 'eventSummaryStream'].filter(key => Object.hasOwn(preset, key));
+    const optional = ['capability', 'protocol', 'eventSummaryStream', 'worldDynamicsStream'].filter(key => Object.hasOwn(preset, key));
     exact(preset, ['id', 'name', 'endpoint', 'model', 'secretId', ...optional]);
     if (!API_CAPABILITIES.includes(presetCapability(preset))) invalid();
     if (Object.hasOwn(preset, 'eventSummaryStream') && typeof preset.eventSummaryStream !== 'boolean') invalid();
+    if (Object.hasOwn(preset, 'worldDynamicsStream') && typeof preset.worldDynamicsStream !== 'boolean') invalid();
     if (Object.hasOwn(preset,'protocol')&&(presetCapability(preset)!=='embedding'||!['openai','voyage'].includes(preset.protocol))) invalid();
     if (!text(preset.id) || !text(preset.name) || ids.has(preset.id) || names.has(preset.name)
       || !text(preset.endpoint, true) || !text(preset.model, true) || !text(preset.secretId, true)) invalid();
@@ -308,6 +309,7 @@ export function aiConfig(root, epoch, taskGroup) {
   return Object.freeze({
     source: 'plugin', endpoint: preset.endpoint, model, credentialId: preset.id, credentialEpoch: epoch,
     ...(canonicalGroup === 'summary' && Object.hasOwn(preset, 'eventSummaryStream') ? { eventSummaryStream: preset.eventSummaryStream } : {}),
+    ...(canonicalGroup === 'worldDynamics' && Object.hasOwn(preset, 'worldDynamicsStream') ? { worldDynamicsStream: preset.worldDynamicsStream } : {}),
     ...(capability === 'text' ? {} : { capability }),
     ...(capability === 'embedding' ? { protocol: embeddingProtocol(model, route?.modelSource === 'task' ? undefined : preset.protocol) } : {}),
   });

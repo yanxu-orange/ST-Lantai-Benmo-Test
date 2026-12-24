@@ -5,6 +5,17 @@
 /* The root uses real list/timeline and selection state. Toolbars can wrap at
    narrow widths without shrinking native 44px hit owners. */
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root { gap: 12px; padding-block-start: 16px; }
+.lantai[data-ui-theme="snow-ermine"][data-memory-type="event"] .lt-memory-entry {
+  --lt-memory-card-surface: var(--lt-format-memory-card-background);
+  --lt-memory-card-border: var(--lt-format-memory-card-border);
+  --lt-memory-card-radius: var(--lt-format-memory-card-radius);
+  --lt-memory-card-shadow: var(--lt-format-memory-card-shadow);
+  --lt-memory-card-inline: 14px;
+  --lt-memory-card-block: 13px;
+  --lt-memory-card-selected-surface: var(--lt-format-memory-card-selected-background);
+  --lt-memory-card-selected-border: var(--lt-format-memory-card-selected-border);
+}
+.lantai[data-ui-theme="snow-ermine"][data-memory-type="event"] .lt-root-top .lt-memory-total { color: inherit; }
 
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-work-actions > .ui-button { border-radius: 4px; font-size: .75rem; font-weight: 600; }
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-work-actions > .ui-button:enabled { background: #fff; color: #49738c; border: 1px solid #dbe4eb; box-shadow: none; }
@@ -42,9 +53,9 @@
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-row .lt-copy { font-weight: 400; }
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-row .lt-meta { color: var(--ui-color-text-meta); }
 
-.lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root .lt-row .ui-tag { max-width: 100%; min-block-size: 0; padding: var(--lt-format-memory-tag-padding); border: 1px solid var(--lt-tag-event-border); border-radius: var(--lt-format-memory-tag-radius); font-size: .6875rem; line-height: 1.5; font-weight: 400; color: var(--lt-tag-event-ink); background: var(--lt-tag-event-bg); overflow-wrap: anywhere; }
+.lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root :is(.lt-row,.lt-memory-keywords) .ui-tag { max-width: 100%; min-block-size: 0; padding: var(--lt-format-memory-tag-padding); border: 1px solid var(--lt-tag-event-border); border-radius: var(--lt-format-memory-tag-radius); font-size: .6875rem; line-height: 1.5; font-weight: 400; color: var(--lt-tag-event-ink); background: var(--lt-tag-event-bg); overflow-wrap: anywhere; }
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-row .lt-tags:not(.lt-event-meta) .ui-tag + .ui-tag::before { content: none; margin: 0; }
-.lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root .lt-row .lt-tag--detail { color: var(--lt-tag-detail-ink); background: var(--lt-tag-detail-bg); border-color: var(--lt-tag-detail-border); }
+.lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root :is(.lt-row,.lt-memory-keywords) .lt-tag--detail { color: var(--lt-tag-detail-ink); background: var(--lt-tag-detail-bg); border-color: var(--lt-tag-detail-border); }
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root .lt-row [data-memory-mode="resident"] { background: var(--lt-tag-resident-bg); color: var(--lt-tag-resident-ink); border-color: var(--lt-tag-resident-border); }
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-main--root .lt-row [data-memory-mode="trigger"] { background: var(--lt-tag-trigger-bg); color: var(--lt-tag-trigger-ink); border-color: var(--lt-tag-trigger-border); }
 .lantai[data-ui-theme="snow-ermine"][data-memory-type] .lt-empty { padding: 26px 12px; text-align: center; border: 1px dashed #d7e1e8; border-radius: 4px; background: #f7f9fb; color: var(--ui-color-text-meta); }

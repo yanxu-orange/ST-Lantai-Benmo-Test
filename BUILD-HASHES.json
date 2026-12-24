@@ -1,13 +1,13 @@
 [
   {
     "path": "dist/app/api-settings-session.js",
-    "bytes": 13611,
-    "sha256": "775dfd50aec08c8189c41ecac71d2f0c174aed6b8802338bdb432671ecd280b5"
+    "bytes": 13781,
+    "sha256": "0faf44bc9e1d497de3b55ec775be6561b44db8e749a0a345a2fa41a6ac4c53b5"
   },
   {
     "path": "dist/app/api-settings-view.js",
-    "bytes": 17327,
-    "sha256": "8cd05b79222e3dec5b4eeb81dcbc28c59c4d8aabd181eaccc52faed4c36a7a9a"
+    "bytes": 17633,
+    "sha256": "54c1764f696c4d2d8ab49fc1ca8504344f5379a201e163b97985ffe4bae257b3"
   },
   {
     "path": "dist/app/api-settings.css",
@@ -66,8 +66,8 @@
   },
   {
     "path": "dist/app/book-themes/memory.css",
-    "bytes": 29074,
-    "sha256": "7c6fdf55a6707e63d014f4967e42a1a3728b67b222596a136814d0687f56e34e"
+    "bytes": 30311,
+    "sha256": "ee2bc339c1e3e7874be74fc468c1c90e6bd2f70db37562c34021b7c2f38954f6"
   },
   {
     "path": "dist/app/book-themes/pages.css",
@@ -211,8 +211,8 @@
   },
   {
     "path": "dist/app/memory-app.js",
-    "bytes": 63960,
-    "sha256": "72403cd7afc1465ecfe983a58b6aa7c8976ef2f39c7ad7792362154f2197185b"
+    "bytes": 72470,
+    "sha256": "bfb3f223b8785003c2ff2ce7045b668a81b9d374d51c5fad84088cdc151022e4"
   },
   {
     "path": "dist/app/memory-card-time.js",
@@ -225,9 +225,14 @@
     "sha256": "fa6f1c62adf604ce2d981680370025b944c713450cf503c178b997a3ec6f0ccd"
   },
   {
+    "path": "dist/app/memory-tag-fold.js",
+    "bytes": 4544,
+    "sha256": "c138f995de3caeca4ff14355b11b03c6f12bc9793b84baad6070565bc52524f0"
+  },
+  {
     "path": "dist/app/memory.css",
-    "bytes": 17062,
-    "sha256": "f2c16381fd31ab372cdfb8ed6eb2132e34a8e96c7e08a6d6133a75cb6c7f83c7"
+    "bytes": 23317,
+    "sha256": "899fdf93b70d162b10ec3276bc2f444d2d0c509921d7f4b1a80f2c06380fe42f"
   },
   {
     "path": "dist/app/navigation.js",
@@ -426,8 +431,8 @@
   },
   {
     "path": "dist/app/snow-ermine/memory.css",
-    "bytes": 28360,
-    "sha256": "e1801fffe10081463eb09fddd2f8d2a5d0caa4ac0fcc53279a73b839639b3e1b"
+    "bytes": 29102,
+    "sha256": "2e92c76decfdbdb89b9fc06ff68e2721ae98d8b967b0b9493082bd53cb812f54"
   },
   {
     "path": "dist/app/snow-ermine/page-tokens.css",
@@ -556,8 +561,8 @@
   },
   {
     "path": "dist/app/spring/memory.css",
-    "bytes": 18169,
-    "sha256": "3b49204be6189276f3ce53b4423f2434fa6da150548d410433f98b365908fd70"
+    "bytes": 18899,
+    "sha256": "15856dfa1708b017c31dbeca99ef86fa4b52868437e4a0b865bca895a6bca62c"
   },
   {
     "path": "dist/app/spring/page-tokens.css",
@@ -707,7 +712,7 @@
   {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "f46cccd05ba62636a8d11c9eb7b5f36e8d1af8c1b6961d1fd75be98073275218"
+    "sha256": "be831bb1d5810ff1325bf83717d19f631245718dc173884eaac88e3853436333"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -731,13 +736,13 @@
   },
   {
     "path": "dist/app/world-dynamics-controller.js",
-    "bytes": 25896,
-    "sha256": "59cb93f76204ad6b7790d65638d249165c9ca406334de6342b9f0f89dc9fd686"
+    "bytes": 26504,
+    "sha256": "e798ae0e830d9a6f40a6ecfb49d3ac107adad79ed68a492c185cff175971a743"
   },
   {
     "path": "dist/app/world-dynamics-view.js",
-    "bytes": 25161,
-    "sha256": "24f3357eb11dbaf9186bfd3159d3cefcddf8590b7e0339f871e91285130a4001"
+    "bytes": 25360,
+    "sha256": "777b8f1f39be551e20424d3681204aa340ac24e572053a8442ada55f6538f6a1"
   },
   {
     "path": "dist/domain/background/round.js",
@@ -851,8 +856,8 @@
   },
   {
     "path": "dist/domain/memory/query.js",
-    "bytes": 1234,
-    "sha256": "3600ed3d95b23cbff1f7e0c5c58e8e1de7bd5bf85941ae3e999c05021f8752e2"
+    "bytes": 1318,
+    "sha256": "69d7b43ccb27e45a106ffaec189b92315ca36254b805f9c2d9aa61ad051af35e"
   },
   {
     "path": "dist/domain/memory/repository.js",
@@ -1331,8 +1336,8 @@
   },
   {
     "path": "dist/platform/sillytavern/ai-provider.js",
-    "bytes": 17999,
-    "sha256": "b5f7b31ce23da831625bd8dfdf85fb15eb63cec31fa301ba75275c79d08221a4"
+    "bytes": 18091,
+    "sha256": "fdf6b949f638cc28631684a9272a1df7e8421fb2dd68e57c05602f20e8616a7a"
   },
   {
     "path": "dist/platform/sillytavern/api-settings-operations.js",
@@ -1641,8 +1646,8 @@
   },
   {
     "path": "dist/platform/sillytavern/world-dynamics-runtime.js",
-    "bytes": 5763,
-    "sha256": "22e93862ccfa5920b415d7d4cc3c9d73bb9ee5a58d32e9c7324454e8c4468792"
+    "bytes": 7355,
+    "sha256": "eaa8cdd7b4f1cce4a8ba4d63daf9ad66d4a4a10831ab469851ed706c15b198e1"
   },
   {
     "path": "dist/platform/sillytavern/worldbook-reader.js",
@@ -1656,8 +1661,8 @@
   },
   {
     "path": "dist/shared/ai/provider.js",
-    "bytes": 15033,
-    "sha256": "2056efdb1a19cf39ce717cdc8eaf21b539d4bc5fe748ebdd5ce6c43fe5ec6434"
+    "bytes": 15282,
+    "sha256": "1bbfb47c65c99054a675bf4dd19c60adb8ab1fd049ec8572fc261afc25bba4cb"
   },
   {
     "path": "dist/shared/ai/recall-provider.js",
@@ -1711,8 +1716,8 @@
   },
   {
     "path": "dist/shared/settings/model.js",
-    "bytes": 24785,
-    "sha256": "f084c289d306f30681d61a30e66f92e71144b766e9f4045bfe16f33148779d72"
+    "bytes": 25076,
+    "sha256": "13908b451db1e6005ae6631f75f2ec920865cdcfc98ce132ad9bbdab3f247da6"
   },
   {
     "path": "dist/shared/settings/repository.js",
@@ -1747,6 +1752,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "e5469b5e12975313d842ac48e9b86d1f84bb61949ae5f5665bfed84bdae8c41b"
+    "sha256": "ad1a969888a8fdae4b73b90910613ad1c9e4f08087c3afb69eba7a06ebef5424"
   }
 ]

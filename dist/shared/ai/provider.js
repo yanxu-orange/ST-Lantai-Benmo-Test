@@ -66,9 +66,11 @@ export function freezeAiConfig(value) {
   }
   if (value.source === 'sillytavern') return Object.freeze({ source: value.source });
   const hasEventSummaryStream = Object.hasOwn(value, 'eventSummaryStream');
+  const hasWorldDynamicsStream = Object.hasOwn(value, 'worldDynamicsStream');
   if (![value.endpoint, value.model, value.credentialId].every(item => typeof item === 'string' && item.trim())
     || !Number.isSafeInteger(value.credentialEpoch) || value.credentialEpoch < 0
-    || hasEventSummaryStream && typeof value.eventSummaryStream !== 'boolean') {
+    || hasEventSummaryStream && typeof value.eventSummaryStream !== 'boolean'
+    || hasWorldDynamicsStream && typeof value.worldDynamicsStream !== 'boolean') {
     throw new AiProviderError('configuration');
   }
   let endpoint;
@@ -81,6 +83,7 @@ export function freezeAiConfig(value) {
     source: value.source, endpoint: endpoint.toString().replace(/\/$/, ''),
     model: value.model.trim(), credentialId: value.credentialId.trim(), credentialEpoch: value.credentialEpoch,
     ...(hasEventSummaryStream ? { eventSummaryStream: value.eventSummaryStream } : {}),
+    ...(hasWorldDynamicsStream ? { worldDynamicsStream: value.worldDynamicsStream } : {}),
   });
 }
 

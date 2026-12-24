@@ -163,3 +163,206 @@ details.lt-section:not([open]) { display:block; }
 
 /* Decorative book titles are opt-in; other themes keep the native heading. */
 .lt-book-title { display: none; }
+
+.lantai[data-memory-type="event"] .lt-root-top:has(.lt-memory-total) h1 {
+  display: flex;
+  align-items: baseline;
+  justify-content: var(--lt-memory-title-align,start);
+  column-gap: var(--ui-space-inline);
+  min-inline-size: 0;
+}
+.lt-memory-total {
+  white-space: nowrap;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lantai[data-memory-type="event"] .lt-controls.ui-toolbar:has(.lt-memory-sort:not([hidden])) {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: start;
+  gap: 4px;
+}
+.lantai[data-memory-type="event"] .lt-controls:has(.lt-memory-sort:not([hidden])) .lt-view-switch {
+  flex: 0 0 auto;
+}
+.lantai[data-memory-type="event"] .lt-controls:has(.lt-memory-sort:not([hidden])) .lt-list-icons.ui-tool-group {
+  margin-inline-start: auto;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.lantai[data-memory-type="event"] :is(.lt-controls,.lt-selection-heading) > .lt-memory-sort.ui-button {
+  flex: 1 0 auto;
+  font-weight:400;
+  min-inline-size: 0;
+  padding-inline: 3px;
+  border-color: transparent;
+  background: transparent;
+  white-space: nowrap;
+  font-size: var(--ui-type-ui-meta-size);
+}
+.lantai[data-memory-type="event"] .lt-selection-heading:has(.lt-memory-sort:not([hidden])) {
+  flex-wrap: wrap;
+  column-gap: var(--ui-space-inline);
+  row-gap: 0;
+}
+
+.lantai[data-memory-type="event"] .lt-footer > .lt-memory-paging[hidden] {
+  display: none;
+}
+.lantai[data-memory-type="event"] .lt-footer > .lt-memory-paging {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) repeat(2,clamp(30px,9%,42px)) max-content repeat(2,clamp(30px,9%,42px));
+  align-items: center;
+  gap: 3px;
+  padding: 0 var(--lt-memory-paging-inset,0px) var(--ui-space-control);
+  grid-auto-flow: row;
+}
+.lantai .lt-memory-jump {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-inline-size: 0;
+}
+.lantai[data-memory-type="event"] .lt-memory-jump [data-memory-floor] {
+  flex: 0 1 68px;
+  padding-block: 2px;
+  block-size: 32px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: 5px;
+}
+.lantai[data-memory-type="event"] .lt-memory-jump :is([data-memory-floor],.ui-button) {
+  min-height: 32px;
+  min-block-size: 32px;
+  font-size: .8125rem;
+}
+.lantai[data-memory-type="event"] .lt-memory-jump > .ui-button {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+  padding: 3px 5px;
+  white-space: nowrap;
+}
+.lantai[data-memory-type="event"] .lt-footer .lt-memory-paging > .ui-button:is(:enabled,:disabled) {
+  inline-size: 100%;
+  min-width: 0;
+  min-inline-size: 0;
+  min-height: var(--ui-interaction-target-min);
+  min-block-size: var(--ui-interaction-target-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.lantai[data-memory-type="event"] .lt-footer .lt-memory-paging > .ui-button:is([data-action="memory-first"],[data-action="memory-last"]):is(:enabled,:disabled) {
+  font-size: 1rem;
+}
+.lt-memory-page-number {
+  min-inline-size: 3em;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: .8125rem;
+}
+.lt-memory-jump-status {
+  padding-inline: var(--lt-memory-paging-inset,0px);
+  overflow-wrap: anywhere;
+}
+
+/* The reading action and keyword disclosure share one card surface. */
+.lantai[data-memory-type="event"] .lt-memory-entry {
+  min-inline-size: 0;
+  background: var(--lt-memory-card-surface,var(--ui-color-surface-base));
+  border: var(--ui-border-subtle-width) solid var(--lt-memory-card-border,var(--ui-color-border-subtle));
+  border-inline-start-width: var(--lt-memory-card-start-width,var(--ui-border-subtle-width));
+  border-inline-start-color: var(--lt-memory-card-start-color,var(--lt-memory-card-border,var(--ui-color-border-subtle)));
+  border-radius: var(--lt-memory-card-radius,var(--ui-shape-surface-radius));
+  box-shadow: var(--lt-memory-card-shadow,none);
+  scroll-margin-block: var(--ui-space-row);
+}
+.lantai[data-memory-type="event"] .lt-memory-entry[data-selected="true"] {
+  background: var(--lt-memory-card-selected-surface,var(--ui-color-selected-background));
+  border-color: var(--lt-memory-card-selected-border,var(--ui-color-selected-border));
+}
+.lantai[data-memory-type="event"] .lt-memory-entry[data-memory-located="true"] {
+  outline: 2px solid var(--ui-color-focus-ring);
+  outline-offset: -2px;
+}
+.lantai[data-memory-type="event"][data-memory-view="list"] .lt-memory-entry > .lt-row {
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+}
+.lantai[data-memory-type="event"][data-memory-view="list"] .lt-memory-entry:has(.lt-memory-keywords:not(:empty)) > .lt-row {
+  padding-block-end: var(--ui-space-control);
+}
+.lantai[data-memory-type="event"] .lt-memory-entry > .lt-memory-keywords {
+  padding: 0 var(--lt-memory-card-inline,var(--ui-space-row)) var(--lt-memory-card-block,var(--ui-space-row));
+}
+.lantai[data-memory-type="event"][data-memory-view="list"] .lt-memory-keywords > .lt-memory-keyword-toggle:is(:enabled,:disabled) {
+  min-width: 0;
+  min-inline-size: 0;
+  min-height: 24px;
+  min-block-size: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-color-text-secondary);
+  font-size: .75rem;
+  line-height: 1.4;
+}
+@media (forced-colors:active) {
+  .lantai[data-memory-type="event"] .lt-memory-entry:is([data-selected="true"],[data-memory-located="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.lt-memory-keywords {
+  min-inline-size: 0;
+  align-items: center;
+}
+
+.lt-memory-keywords > :is(.ui-tag, .lt-memory-keyword-toggle) {
+  flex: none;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+}
+
+.lt-memory-keywords > .ui-tag {
+  overflow-wrap: anywhere;
+}
+
+.lt-memory-keywords[data-keywords-folded] {
+  flex-wrap: nowrap;
+}
+
+.lt-memory-keywords[data-keywords-folded="measure"] {
+  overflow: clip;
+}
+
+.lt-memory-keywords[data-keywords-folded] > .ui-tag {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lt-memory-keywords[data-keywords-folded="measure"] > .ui-tag {
+  max-inline-size: none;
+}
+
+.lt-memory-keywords > .lt-memory-keyword-toggle {
+  min-inline-size: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lantai .lt-memory-keywords > [hidden] {
+  display: none;
+}

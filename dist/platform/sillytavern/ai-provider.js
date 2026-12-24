@@ -239,7 +239,8 @@ export function createSillyTavernAiTransport({ getContext = getSillyTavernContex
           if (typeof key !== 'string' || !key.trim() || key.length > 8192 || /[\u0000-\u001f\u007f-\u009f]/.test(key)) throw new AiProviderError('configuration');
           const authorization = JSON.stringify({ Authorization: `Bearer ${key}` });
           key = null;
-          const stream = config.eventSummaryStream === true && task.startsWith('event.summary.');
+          const stream = (task.startsWith('event.summary.') && config.eventSummaryStream === true)
+            || (task === 'worldDynamics.generate' && config.worldDynamicsStream === true);
           const body = JSON.stringify({ chat_completion_source: 'custom', custom_url: config.endpoint,
             model: config.model, secret_id: `lantai-benmo:plugin-owned:${config.credentialId}`, custom_include_headers: authorization,
             messages: prepared.messages, json_schema: jsonSchema ?? undefined, stream, ...completionLimit(config, outputLimit) });

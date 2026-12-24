@@ -93,6 +93,7 @@ export function createApiSettingsSession({ repository, operations, uuid = () => 
   function cloneCurrent(){
     if(!editable())return false;const preset=copy(state.draft.presets.find(item=>item.id===editingPresetId)??null);if(!preset)return false;
     delete preset.eventSummaryStream;
+    delete preset.worldDynamicsStream;
     let key=null;try{if((passwords.get(preset.id)??'').trim()||copies.has(preset.id)||baseline.credentialPresetIds.includes(preset.id))key=currentCredential(preset.id);}catch(error){failure(error);notify();return false;}
     return edit(draft=>{
       const saved=baseline.ai.presets.find(item=>item.id===preset.id);if(saved){draft.presets=draft.presets.map(item=>item.id===preset.id?copy(saved):item);passwords.delete(preset.id);copies.delete(preset.id);}
@@ -128,9 +129,9 @@ export function createApiSettingsSession({ repository, operations, uuid = () => 
       if (field === 'key' && typeof value === 'string') {
         return edit(() => { if (editingPresetId) passwords.set(editingPresetId, value); });
       }
-      if (field === 'eventSummaryStream') {
+      if (field === 'eventSummaryStream' || field === 'worldDynamicsStream') {
         const preset = state.draft.presets.find(item => item.id === editingPresetId);
-        return !!preset && typeof value === 'boolean' && edit(() => { preset.eventSummaryStream = value; });
+        return !!preset && typeof value === 'boolean' && edit(() => { preset[field] = value; });
       }
       if (!['name', 'endpoint', 'model','capability','protocol'].includes(field) || typeof value !== 'string'||field==='capability'&&!['text','embedding','rerank'].includes(value)||field==='protocol'&&!['openai','voyage'].includes(value)) return false;
       return edit(draft => { const preset = draft.presets.find(item => item.id === editingPresetId); if (preset){preset[field] = value;if(field==='capability'&&value!=='embedding')delete preset.protocol;} }, { preserveModels: ['name', 'model'].includes(field) });
@@ -145,6 +146,7 @@ export function createApiSettingsSession({ repository, operations, uuid = () => 
           ...(Object.hasOwn(item,'capability')?{capability:item.capability}:{}),
           ...(Object.hasOwn(item,'protocol')?{protocol:item.protocol}:{}),
           ...(Object.hasOwn(item,'eventSummaryStream')?{eventSummaryStream:item.eventSummaryStream}:{}),
+          ...(Object.hasOwn(item,'worldDynamicsStream')?{worldDynamicsStream:item.worldDynamicsStream}:{}),
         })) });
         const credentials = [...new Set([...passwords.keys(), ...copies.keys()])].flatMap(presetId => {
           const value = passwords.get(presetId) ?? '';

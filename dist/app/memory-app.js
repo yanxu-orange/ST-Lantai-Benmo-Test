@@ -14,6 +14,8 @@ import { formatMemoryCardTime } from './memory-card-time.js';
 import {setLocationAliases,renameLocation,removeLocation} from '../domain/memory/location-aliases.js';
 import {locationEditorRows,syncLocationEditor,updateLocationEditorRow,setLocationEditorError,focusLocationEditorError} from './location-alias-editor.js';
 import { mountCumulativeRootView } from './cumulative-root-view.js';
+import { mountMemoryTagFold } from './memory-tag-fold.js';
+const MEMORY_PAGE_SIZE = 20;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const icon = (name,label,action,disabled=false) => `<button type="button" class="ui-icon-button${['back','close','cancel-delete'].includes(action)?' ui-button--tertiary':''}" data-action="${action}" aria-label="${label}" ${disabled?'title="首片尚未实现"':''}><img class="lt-icon" src="${new URL(`./icons/${name}.svg`,import.meta.url)}" alt=""></button>`;
 const button = (label,action,disabled=false) => `<button type="button" class="ui-button ui-button--tertiary" data-action="${action}" ${disabled?'title="首片尚未实现"':''}>${label}</button>`;
@@ -34,23 +36,93 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
   let multi=false, selected=new Set(), confirmation=null;
   let memoryType=(initialMemoryType==='cumulative'||!availability().event)&&availability().cumulative&&cumulativeController?'cumulative':'event',cumulativeRoot=null,cumulativeSuspended=false;
   async function openCumulativeRoot(){const warm=sameTarget(cumulativeController.inspect().target,repository.captureTarget());if(!await cumulativeController.open('root')||disposed)return false;if(warm)await cumulativeController.refresh();return !disposed;}
-  async function setMemoryType(type){if(!availability()[type])return false;if(disposed||state.pending||confirmation||container.querySelector('[data-composing=true]')||memoryType==='cumulative'&&(cumulativeController.inspect().restore||cumulativeController.inspect().busy))return false;if(type==='cumulative'){if(!cumulativeController||!await openCumulativeRoot())return false;}else if(memoryType==='cumulative'){await session.load();if(disposed)return false;}cumulativeRoot?.dispose();cumulativeRoot=null;memoryType=type;onMemoryType(type);managementVisible=false;session.leave();render({focus:false});return true;}
+  async function setMemoryType(type){if(!availability()[type])return false;if(disposed||state.pending||confirmation||container.querySelector('[data-composing=true]')||memoryType==='cumulative'&&(cumulativeController.inspect().restore||cumulativeController.inspect().busy))return false;if(type==='cumulative'){if(!cumulativeController||!await openCumulativeRoot())return false;}else if(memoryType==='cumulative'){bindQueryScope();await session.load();if(disposed)return false;}cumulativeRoot?.dispose();cumulativeRoot=null;memoryType=type;onMemoryType(type);managementVisible=false;session.leave();render({focus:false});return true;}
   let cumulativeHeader=null,cumulativeEditing=null;
   function syncCumulativeChrome(){if(!cumulativeRoot||cumulativeSuspended||memoryType!=='cumulative')return;const value=cumulativeController.inspect(),header=$('.lt-header'),footer=$('.lt-footer'),editing=!!value.editDraft;if(cumulativeEditing!==editing){header.innerHTML=editing?icon('back','取消编辑古法记忆','cumulative-cancel-edit')+'<h1 class="ui-page-title">编辑古法记忆</h1>'+icon('close','关闭兰台本末','close'):cumulativeHeader;header.className=editing?'lt-header ui-header ui-header--centered':'lt-header ui-header lt-header--root';cumulativeEditing=editing;}$('.lt-main').inert=(!!value.restore||value.deleteRequested&&!value.unconfirmed)&&!value.reloadInvalidated;const locked=!!(value.editDraft||value.restore);footer.querySelector('.ui-bottom-nav').hidden=locked;footer.classList.toggle('ui-action-footer',locked);for(const button of header.querySelectorAll('[data-action=cumulative-type],[data-action=event-type]'))button.disabled=!!value.restore||value.busy;}
   const unsubscribeCumulative=cumulativeController?.subscribe(syncCumulativeChrome);
   function mountCumulativeRoot(){cumulativeHeader=$('.lt-header').innerHTML;cumulativeEditing=null;cumulativeRoot=mountCumulativeRootView({container:$('.lt-main'),footerContainer:$('#lt-cumulative-footer'),toastContainer:$('#lt-saved'),controller:cumulativeController,onManual:()=>openCumulative('manual'),onAuto:()=>openCumulative('auto'),onSettings:openCumulativeSettings});syncCumulativeChrome();}
   let queryScope=null, query='', filterMode='all', filterWords='all', searchOpen=false, filterOpen=false;
+  let page=0, descending=false, locatedId=null, floorInput='', jumpStatus='', disposeTagFold=null;
+  const expandedKeywordIds=new Set();
   const $ = selector => container.querySelector(selector);
   function resetSelection() { multi=false;selected.clear(); }
   function clearOperations() { if(confirmation)restoreConfirmation(confirmation);confirmation=null;$('#lt-operation-menu')?.remove(); }
   function pruneSelection() { const visible=new Set(visibleMemories().map(event=>event.id));for(const id of selected)if(!visible.has(id))selected.delete(id); }
-  function resetQuery() { clearOperations();resetSelection(); query='';filterMode='all';filterWords='all';searchOpen=false;filterOpen=false; }
+  function resetPage() { page=0;locatedId=null;jumpStatus=''; }
+  function resetQuery() { clearOperations();resetSelection();query='';filterMode='all';filterWords='all';searchOpen=false;filterOpen=false;resetPage();descending=false;floorInput='';expandedKeywordIds.clear();rootScroll={list:0,timeline:0}; }
   function bindQueryScope() {
-    try { const target=repository.captureTarget(), scope=JSON.stringify([target.chatId,target.rootId]);if(queryScope!==scope){resetQuery();rootScroll={list:0,timeline:0};queryScope=scope;} } catch { resetQuery();queryScope=null; }
+    try { const target=repository.captureTarget(), scope=JSON.stringify([target.chatId,target.rootId]);if(queryScope!==scope){if(queryScope!==null)rootView='list';resetQuery();queryScope=scope;return true;} } catch { return false; }
+    return false;
   }
   const hasQuery=()=>!!query.trim();
   const hasFilters=()=>filterMode!=='all'||filterWords!=='all';
   const visibleMemories=()=>filterMemories(state.root?.events??[],{query,mode:filterMode,words:filterWords});
+  const pageCount=count=>Math.max(1,Math.ceil(count/MEMORY_PAGE_SIZE));
+  const orderedMemories=events=>orderMemoryList(events,{descending});
+  const sortButton=()=>`<button type="button" class="ui-button ui-button--tertiary lt-memory-sort" data-action="memory-sort" aria-label="记忆排序，当前${descending?'由新到旧':'由旧到新'}">${descending?'新→旧':'旧→新'}</button>`;
+  function pagingFooter() {
+    const controls=[['first','首页','|‹'],['prev','上一页','‹'],['next','下一页','›'],['last','末页','›|']];
+    const control=([action,label,char])=>`<button type="button" class="ui-button ui-button--tertiary" data-action="memory-${action}" title="${label}" aria-label="${label}">${char}</button>`;
+    return `<p class="lt-memory-jump-status lt-meta" role="status" hidden></p><nav class="lt-memory-paging" aria-label="事件记忆分页" hidden><div class="lt-memory-jump"><input class="ui-input" data-memory-floor inputmode="numeric" aria-label="楼层号" placeholder="楼层号" value="${escape(floorInput)}">${button('定位','memory-jump')}</div>${controls.slice(0,2).map(control).join('')}<span class="lt-memory-page-number" role="status"></span>${controls.slice(2).map(control).join('')}</nav>`;
+  }
+  function updatePaging(count) {
+    const footer=$('.lt-memory-paging');
+    if(!footer)return;
+    const available=rootView==='list'&&!!state.root;
+    footer.hidden=!available;
+    $('[data-action=memory-jump]').disabled=state.pending;
+    $('[data-memory-floor]').disabled=state.pending;
+    const status=$('.lt-memory-jump-status');
+    status.textContent=jumpStatus;
+    status.hidden=!available||!jumpStatus;
+    const pages=pageCount(count);
+    const indicator=$('.lt-memory-page-number');
+    indicator.textContent=`${count?page+1:0} / ${count?pages:0}`;
+    indicator.setAttribute('aria-label', count?`第 ${page+1} 页，共 ${pages} 页`:'没有结果');
+    for(const action of ['first','prev','next','last']){
+      $(`[data-action=memory-${action}]`).disabled=state.pending||(action==='first'||action==='prev'?page===0:page>=pages-1);
+    }
+    const sort=$('[data-action=memory-sort]');
+    if(sort){
+      sort.hidden=!available;
+      sort.disabled=state.pending;
+      sort.textContent=descending?'新→旧':'旧→新';
+      sort.setAttribute('aria-label',`记忆排序，当前${descending?'由新到旧':'由旧到新'}`);
+    }
+  }
+  function jumpToFloor() {
+    if(confirmation||state.pending||rootView!=='list'||!state.root)return;
+    const raw=floorInput.trim();
+    const floor=Number(raw);
+    const visible=visibleMemories();
+    const ordered=orderedMemories(filterMemories(state.root.events));
+    const index=/^\d+$/u.test(raw)&&Number.isSafeInteger(floor)
+      ?ordered.findIndex(event=>event.sources.some(range=>range.start<=floor&&floor<=range.end)):-1;
+    if(index<0){
+      jumpStatus=/^\d+$/u.test(raw)&&Number.isSafeInteger(floor)?`没有来源包含第 ${floor} 楼的记忆`:'请输入有效的楼层号';
+      updatePaging(visible.length);
+      return;
+    }
+    const target=ordered[index];
+    // Keep any active criterion that still includes the located memory.
+    if(!filterMemories([target],{query}).length)query='';
+    if(!filterMemories([target],{mode:filterMode}).length)filterMode='all';
+    if(!filterMemories([target],{words:filterWords}).length)filterWords='all';
+    const targetIndex=orderedMemories(visibleMemories()).findIndex(event=>event.id===target.id);
+    page=Math.floor(targetIndex/MEMORY_PAGE_SIZE);
+    locatedId=target.id;
+    jumpStatus='';
+    updateCollection();
+    $('.lt-memory-entry[data-memory-located=true]')?.scrollIntoView?.({block:'center'});
+    rootScroll.list=$('.lt-main')?.scrollTop??0;
+  }
+  function turnPage(nextPage) {
+    if(confirmation||state.pending||rootView!=='list')return;
+    page=nextPage;locatedId=null;jumpStatus='';
+    updateCollection();
+    $('.lt-main').scrollTop=0;
+    rootScroll.list=0;
+  }
   function queryIcon(name,label,open,active) { return icon(name,label,name).replace('aria-label=',`aria-pressed="${open||active}" aria-expanded="${open}" aria-controls="lt-${name}-panel" aria-label=`); }
   function filterGroup(label,key,options,value) {
     return `<fieldset class="lt-filter-group"><legend class="ui-field__label">${label}</legend><div class="lt-filter-options">${options.map(([option,text])=>`<label class="ui-button ui-button--tertiary"><input type="radio" name="lt-${key}" data-filter="${key}" value="${option}" ${value===option?'checked':''}><span>${text}</span></label>`).join('')}</div></fieldset>`;
@@ -59,14 +131,45 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     return `<div class="lt-entry" id="lt-search-panel" ${searchOpen?'':'hidden'}><input class="ui-input" type="search" data-query aria-label="搜索记忆" placeholder="搜索标题与正文" value="${escape(query)}">${button('收起','search')}</div><div class="lt-section" id="lt-filter-panel" ${filterOpen?'':'hidden'}>${filterGroup('召回方式','filterMode',[['all','全部'],['resident','常驻'],['trigger','触发']],filterMode)}${filterGroup('关键词','filterWords',[['all','全部'],['event','缺事件词'],['detail','缺细节词'],['none','无新词']],filterWords)}</div><p class="lt-meta" id="lt-query-state" role="status" ${hasQuery()||hasFilters()?'':'hidden'}>${visibleMemories().length} 条</p>`;
   }
   function collection(events=visibleMemories()) {
-    return events.length?(rootView==='timeline'?timeline(events):orderMemoryList(events).map(card).join('')):`<p class="lt-meta">${state.root?.events.length?'没有符合条件的记忆':'尚无事件记忆'}</p>`;
+    if(!events.length){if(rootView==='list')page=0;return `<p class="lt-meta">${state.root?.events.length?'没有符合条件的记忆':'尚无事件记忆'}</p>`;}
+    if(rootView==='timeline')return timeline(events);
+    page=Math.min(Math.max(0,page),pageCount(events.length)-1);
+    return orderedMemories(events).slice(page*MEMORY_PAGE_SIZE,(page+1)*MEMORY_PAGE_SIZE).map(card).join('');
+  }
+  function refreshTagFold() {
+    const list=$('#lt-memory-list');
+    disposeTagFold=list&&rootView==='list'?mountMemoryTagFold(list,expandedKeywordIds):null;
+  }
+  function updateMemoryTotal() {
+    const title=$('.lt-root-top h1,.lt-header--selection h1');
+    if(!title||!state.root)return;
+    let total=title.querySelector('.lt-memory-total');
+    if(!total){
+      total=container.ownerDocument.createElement('span');
+      total.className='lt-meta lt-memory-total';
+      title.append(total);
+    }
+    total.hidden=rootView==='timeline';
+    total.textContent=`· ${activeEvents(state.root.events).length} 条`;
   }
   function updateCollection() {
     if(confirmation||state.route!=='list'||!$('#lt-memory-list'))return;
-    if(multi){pruneSelection();$('#lt-memory-list').innerHTML=collection();updateSelection();return;}
+    const events=visibleMemories();
+    disposeTagFold?.();disposeTagFold=null;
+    $('#lt-memory-list').innerHTML=collection(events);
+    refreshTagFold();
+    updatePaging(events.length);
+    updateMemoryTotal();
+    if(multi){
+      pruneSelection();
+      const matchCount=$('#lt-selection-matches');
+      matchCount.hidden=!(hasQuery()||hasFilters());
+      matchCount.textContent=`${events.length} 条`;
+      updateSelection();
+      return;
+    }
     const queryField=$('[data-query]');if(!queryField){render({focus:false});return;}if(queryField.value!==query)queryField.value=query;
     for(const field of container.querySelectorAll('[data-filter]'))field.checked=field.value===(field.dataset.filter==='filterMode'?filterMode:filterWords);
-    const events=visibleMemories();$('#lt-memory-list').innerHTML=collection(events);
     $('#lt-query-state').hidden=!(hasQuery()||hasFilters());$('#lt-query-state').textContent=`${events.length} 条`;
     for(const [name,open,active] of [['search',searchOpen,hasQuery()],['filter',filterOpen,hasFilters()]]) {
       $(`#lt-${name}-panel`).hidden=!open;
@@ -101,15 +204,43 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     return `<form class="lt-editor" id="lt-editor" novalidate>${eventEditorSections({modes:`<fieldset class="lt-modes" aria-label="召回方式"><legend class="ui-field__label">召回方式</legend>${[['resident','常驻'],['trigger','触发']].map(([value,label])=>`<label class="lt-mode"><input type="radio" name="mode" value="${value}" ${draft.mode===value?'checked':''}>${label}</label>`).join('')}</fieldset>`,title:text('标题','title',draft.title,2),body:text('正文','body',draft.body,7),times:`<div class="lt-range">${input('故事时间起点','startTime',draft.startTime)}<span>—</span>${input('故事时间终点','endTime',draft.endTime)}</div>`,sources:`<div id="lt-sources">${sourceRows()}</div>${button('增加区间','add-source')}`,participants:tagSection('人物','people')+locationSection(),keywords:tagSection('事件词','eventWords')+`<h3 class="ui-field__label" id="lt-term-count">细节词与简称<span class="lt-meta"> · ${draft.detailWords.length}</span></h3><div class="lt-terms" id="lt-terms">${terms()}</div><div class="lt-entry"><input class="ui-input" data-entry="detailWords" aria-label="添加细节词" placeholder="输入细节词"><button class="ui-button ui-button--tertiary" type="button" data-add="detailWords" disabled>添加</button></div>`})}</form>`;
   }
   function sourceRows() { return (state.draft.sources.length?state.draft.sources:[{start:'',end:''}]).map((range,index)=>`<div class="lt-range ${state.draft.sources.length>1?'lt-source-range':''}">${input(`来源起点${index+1}`,'sourceStart',range.start,index)}<span>—</span>${input(`来源终点${index+1}`,'sourceEnd',range.end,index)}${state.draft.sources.length>1?`<button type="button" class="ui-icon-button ui-button--tertiary" data-action="remove-source" data-index="${index}" aria-label="删除区间${index+1}"><img class="lt-icon" src="${new URL('./icons/close.svg',import.meta.url)}" alt=""></button>`:''}</div>`).join(''); }
-  function card(event) { const accent=stableAccent(event.id);const displayTime=multi?[event.startTime,event.endTime].filter(Boolean).join('—'):formatMemoryCardTime(event.startTime,event.endTime);const normal=`<button type="button" class="ui-row ui-row--interactive ui-graphic-card lt-row" data-edit="${escape(event.id)}" aria-label="编辑记忆：${escape(event.title||'无标题')}"><span class="lt-card-head"><span class="lt-tags lt-event-meta ui-tag-group"><span class="ui-tag" data-memory-mode="${event.mode}" data-ui-tone="${accent}">${event.mode==='resident'?'常驻':'触发'}</span><span class="lt-meta">${escape(event.sources.map(range=>`${range.start}—${range.end}楼`).join('、'))}</span></span><span class="lt-meta ui-meta-time">${escape(displayTime)}</span></span>${event.title?`<span class="ui-row__title lt-title">${escape(event.title)}</span>`:''}<span class="ui-reading lt-copy">${escape(event.body)}</span><span class="lt-tags ui-tag-group">${event.eventWords.map(word=>`<span class="ui-tag lt-tag--event" data-ui-tone="${stableAccent(`${event.id}:event:${word}`)}">${escape(word)}</span>`).join('')}${event.detailWords.map(term=>`<span class="ui-tag lt-tag--detail" data-ui-tone="${stableAccent(`${event.id}:detail:${term.id}`)}">${escape(term.word)}</span>`).join('')}</span></button>`;if(!multi)return normal;const body=normal.slice(normal.indexOf('>')+1,-9);return `<label class="ui-row lt-row lt-selection-row" data-selected="${selected.has(event.id)}"><input type="checkbox" data-select="${escape(event.id)}" aria-label="选择记忆：${escape(event.title||'无标题')}" ${selected.has(event.id)?'checked':''} ${state.pending?'disabled':''}><span class="lt-selection-content">${body}</span></label>`; }
+  function card(event) {
+    const accent=stableAccent(event.id);
+    const displayTime=multi?[event.startTime,event.endTime].filter(Boolean).join('—'):formatMemoryCardTime(event.startTime,event.endTime);
+    const inTimeline=rootView==='timeline';
+    const located=locatedId===event.id;
+    const isSelected=selected.has(event.id);
+    const source=event.sources.map(range=>`${range.start}—${range.end}楼`).join('、');
+    const content=`<span class="lt-card-head"><span class="lt-tags lt-event-meta ui-tag-group"><span class="ui-tag" data-memory-mode="${event.mode}" data-ui-tone="${accent}">${event.mode==='resident'?'常驻':'触发'}</span><span class="lt-meta">${escape(source)}</span></span><span class="lt-meta ui-meta-time">${escape(displayTime)}</span></span>${event.title?`<span class="ui-row__title lt-title">${escape(event.title)}</span>`:''}<span class="ui-reading lt-copy">${escape(event.body)}</span>`;
+    const words=`<span class="lt-tags ui-tag-group${inTimeline?'':' lt-memory-keywords'}"${inTimeline?'':` data-keyword-memory-id="${escape(event.id)}"`}>${event.eventWords.map(word=>`<span class="ui-tag lt-tag--event" data-ui-tone="${stableAccent(`${event.id}:event:${word}`)}">${escape(word)}</span>`).join('')}${event.detailWords.map(term=>`<span class="ui-tag lt-tag--detail" data-ui-tone="${stableAccent(`${event.id}:detail:${term.id}`)}">${escape(term.word)}</span>`).join('')}</span>`;
+    const title=escape(event.title||'无标题');
+    const edit=`<button type="button" class="ui-row ui-row--interactive${inTimeline?' ui-graphic-card':''} lt-row" data-edit="${escape(event.id)}" aria-label="编辑记忆：${title}">${content}${inTimeline?words:''}</button>`;
+    if(inTimeline)return edit;
+    const selection=`<label class="ui-row lt-row lt-selection-row" data-selected="${isSelected}"><input type="checkbox" data-select="${escape(event.id)}" aria-label="选择记忆：${title}" ${isSelected?'checked':''} ${state.pending?'disabled':''}><span class="lt-selection-content">${content}</span></label>`;
+    return `<article class="lt-memory-entry ui-graphic-card" data-memory-located="${located}"${multi?` data-selected="${isSelected}"`:''}>${multi?selection:edit}${words}</article>`;
+  }
   function timeline(events) {
     return buildTimeline(events).map(year=>`<section class="lt-timeline-year ui-timeline-year"><h2 class="ui-section-title">${year.kind==='unlocated'?'时间未知':year.year===null?'未知':`${year.year}年`}</h2><div class="lt-timeline-track ui-timeline-group">${year.dates.map(date=>`<section class="lt-timeline-date">${date.label?`<h3 class="lt-meta">${escape(date.label)}</h3>`:''}<div class="lt-timeline-cards">${date.events.map(event=>`<div class="lt-timeline-entry">${card(event)}</div>`).join('')}</div></section>`).join('')}</div></section>`).join('');
   }
-  function selectionList() { pruneSelection();return `<div class="lt-selection-heading"><strong id="lt-selection-count">已选 ${selected.size} 条</strong>${button('全选','select-all')}${button('清空','clear-selection')}${button('退出','exit-selection')}</div><p class="lt-meta" ${hasQuery()||hasFilters()?'':'hidden'}>${visibleMemories().length} 条</p><section id="lt-memory-list" class="lt-stack" aria-label="选择事件记忆">${collection()}</section>`; }
+  function selectionList() { pruneSelection();return `<div class="lt-selection-heading"><strong class="lt-memory-select-count" id="lt-selection-count">已选 ${selected.size} 条</strong>${button('全选匹配结果','select-all')}${button('清空','clear-selection')}${button('退出','exit-selection')}${sortButton()}</div><p id="lt-selection-matches" class="lt-meta" ${hasQuery()||hasFilters()?'':'hidden'}>${visibleMemories().length} 条</p><section id="lt-memory-list" class="lt-stack" aria-label="选择事件记忆">${collection()}</section>`; }
   function bulkFooter() { return `<div class="lt-bulk-actions">${[['bulk-resident','设常驻'],['bulk-trigger','设触发'],['bulk-merge','合并'],['bulk-menu','其他']].map(([action,label])=>`<button type="button" class="ui-button ui-button--tertiary" data-action="${action}" ${action==='bulk-menu'?'aria-expanded="false" aria-controls="lt-operation-menu"':''} ${action!=='bulk-menu'&&action.startsWith('bulk-')&&(state.pending||selected.size<(action==='bulk-merge'?2:1))?'disabled':''}>${label}</button>`).join('')}</div>`; }
-  function updateSelection() { if(!multi||!$('#lt-selection-count'))return;$('#lt-selection-count').textContent=`已选 ${selected.size} 条`;for(const field of container.querySelectorAll('[data-select]')){field.checked=selected.has(field.dataset.select);field.disabled=state.pending||!!confirmation;field.closest('.lt-row').dataset.selected=String(field.checked);}for(const control of container.querySelectorAll('[data-action=bulk-resident],[data-action=bulk-trigger]'))control.disabled=state.pending||!!confirmation||!selected.size;const merge=$('[data-action=bulk-merge]');if(merge)merge.disabled=state.pending||!!confirmation||selected.size<2||[...selected].some(id=>state.root.events.find(event=>event.id===id)?.mergedFrom);for(const control of container.querySelectorAll('.lt-selection-heading button,[data-action=bulk-menu]'))control.disabled=state.pending||!!confirmation; }
+  function updateSelection() {
+    if(!multi||!$('#lt-selection-count'))return;
+    const locked=state.pending||!!confirmation;
+    $('#lt-selection-count').textContent=`已选 ${selected.size} 条`;
+    for(const field of container.querySelectorAll('[data-select]')){
+      field.checked=selected.has(field.dataset.select);
+      field.disabled=locked;
+      field.closest('.lt-row').dataset.selected=String(field.checked);
+      field.closest('.lt-memory-entry').dataset.selected=String(field.checked);
+    }
+    for(const control of container.querySelectorAll('[data-action=bulk-resident],[data-action=bulk-trigger]'))control.disabled=locked||!selected.size;
+    const merge=$('[data-action=bulk-merge]');
+    if(merge)merge.disabled=locked||selected.size<2||state.root.events.some(event=>event.mergedFrom&&selected.has(event.id));
+    for(const control of container.querySelectorAll('.lt-selection-heading button,[data-action=bulk-menu]'))control.disabled=locked;
+  }
   function list() {
-    return `<nav class="lt-work-actions ui-action-grid" aria-label="事件记忆操作"><button type="button" class="ui-button ui-button--tertiary" data-action="summary-manual" data-ui-emphasis="featured">手动总结</button>${button('自动总结','summary-auto')}${button('总结设置','summary-settings')}${button('召回','recall')}</nav><div class="lt-controls ui-toolbar"><div class="lt-view-switch ui-segment-group" data-ui-interaction-profile="compact-group-candidate" role="group" aria-label="记忆展示方式">${['list','timeline'].map(view=>`<button type="button" class="ui-button ui-button--tertiary ui-hit-owner" data-action="${view}" aria-pressed="${rootView===view}">${view==='list'?'列表':'时间线'}${hitArea}</button>`).join('')}</div><div class="lt-list-icons ui-tool-group" data-ui-interaction-profile="compact-group-candidate">${rootIcon('add','新建记忆','new','pink')}${rootIcon('search','搜索记忆','search','cyan').replace('aria-label=',`aria-pressed="${searchOpen||hasQuery()}" aria-expanded="${searchOpen}" aria-controls="lt-search-panel" aria-label=`)}${rootIcon('filter','筛选记忆','filter','yellow').replace('aria-label=',`aria-pressed="${filterOpen||hasFilters()}" aria-expanded="${filterOpen}" aria-controls="lt-filter-panel" aria-label=`)}${rootIcon('multi','多选记忆','multi','lilac')}</div></div>${queryPanels()}<section id="lt-memory-list" class="lt-stack ui-card-list${rootView==='timeline'?' lt-timeline':''}" aria-label="事件记忆${rootView==='timeline'?'时间线':'列表'}">${collection()}</section>`;
+    return `<nav class="lt-work-actions ui-action-grid" aria-label="事件记忆操作"><button type="button" class="ui-button ui-button--tertiary" data-action="summary-manual" data-ui-emphasis="featured">手动总结</button>${button('自动总结','summary-auto')}${button('总结设置','summary-settings')}${button('召回','recall')}</nav><div class="lt-controls ui-toolbar"><div class="lt-view-switch ui-segment-group" data-ui-interaction-profile="compact-group-candidate" role="group" aria-label="记忆展示方式">${['list','timeline'].map(view=>`<button type="button" class="ui-button ui-button--tertiary ui-hit-owner" data-action="${view}" aria-pressed="${rootView===view}">${view==='list'?'列表':'时间线'}${hitArea}</button>`).join('')}</div>${sortButton()}<div class="lt-list-icons ui-tool-group" data-ui-interaction-profile="compact-group-candidate">${rootIcon('add','新建记忆','new','pink')}${rootIcon('search','搜索记忆','search','cyan').replace('aria-label=',`aria-pressed="${searchOpen||hasQuery()}" aria-expanded="${searchOpen}" aria-controls="lt-search-panel" aria-label=`)}${rootIcon('filter','筛选记忆','filter','yellow').replace('aria-label=',`aria-pressed="${filterOpen||hasFilters()}" aria-expanded="${filterOpen}" aria-controls="lt-filter-panel" aria-label=`)}${rootIcon('multi','多选记忆','multi','lilac')}</div></div>${queryPanels()}<section id="lt-memory-list" class="lt-stack ui-card-list${rootView==='timeline'?' lt-timeline':''}" aria-label="事件记忆${rootView==='timeline'?'时间线':'列表'}">${collection()}</section>`;
   }
   function operationButton(action,label) { return `<button type="button" class="ui-button ui-button--tertiary" data-action="${action}" aria-expanded="false" aria-controls="lt-operation-menu" ${state.pending?'disabled':''}>${label}</button>`; }
   function toggleMenu(bulk=false) {
@@ -159,7 +290,7 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     const menu=$('[data-action=editor-menu]');if(menu)menu.disabled=state.pending;
   }
   function managementContext() {
-    return {rootView,rootScroll:{...rootScroll},multi,selected:[...selected],query,filterMode,filterWords,searchOpen,filterOpen,route:state.route,id:state.draft?.id??null,target:structuredClone(state.target),scroll:$('.lt-main')?.scrollTop??0,openTerm};
+    return {rootView,rootScroll:{...rootScroll},page,descending,locatedId,floorInput,jumpStatus,multi,selected:[...selected],query,filterMode,filterWords,searchOpen,filterOpen,route:state.route,id:state.draft?.id??null,target:structuredClone(state.target),scroll:$('.lt-main')?.scrollTop??0,openTerm};
   }
   async function enterManagement(kind,ids) {
     if(state.pending||enteringManagement||container.querySelector('[data-composing=true]'))return;
@@ -177,6 +308,7 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     }finally{enteringManagement=false;}
   }
   function renderManagement(focus=false) {
+    disposeTagFold?.();disposeTagFold=null;
     const task=management.inspect();if(!task){managementVisible=false;render({focus});return;}
     const scroll=$('.lt-main')?.scrollTop??task.scroll??0,view=managementView(task);
     const active=container.getRootNode().activeElement??document.activeElement,field=active?.dataset?.managementField,entry=active?.dataset?.managementEntry,activeAction=active?.dataset?.action,wasInside=container.contains(active),selectionStart=active?.selectionStart,selectionEnd=active?.selectionEnd;
@@ -197,6 +329,7 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     if(reload){await session.load();if(disposed||state.route==='closed')return;}
     if(context&&sameTarget(context.target,state.target)){
       rootView=context.rootView;rootScroll=context.rootScroll;multi=context.multi;selected=new Set(context.selected);query=context.query;filterMode=context.filterMode;filterWords=context.filterWords;searchOpen=context.searchOpen;filterOpen=context.filterOpen;openTerm=context.openTerm;
+      ({page=0,descending=false,locatedId=null,floorInput='',jumpStatus=''}=context);
       const formal=state.root?.events.find(event=>event.id===context.id&&!event.supersededBy);
       if(context.route==='editor'&&formal)session.edit(formal.id);else session.leave();
     }else session.leave();
@@ -229,10 +362,13 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
     if(memoryType==='cumulative'&&availability().cumulative&&(cumulativeRoot||cumulativeSuspended)&&state.route!=='closed')return;
     cumulativeRoot?.dispose();cumulativeRoot=null;
     if(managementVisible&&availability().event&&state.route!=='closed'){renderManagement(focus);return;}
+    disposeTagFold?.();disposeTagFold=null;
     clearSaved();noticeTicket++;
     const editing=state.route==='editor'&&availability().event, closed=state.route==='closed';const selecting=multi&&!editing&&availability().event;
-    replacePageMarkup(container,closed?'<button type="button" class="ui-button ui-button--secondary" data-action="open">打开兰台本末</button>':`<section class="lantai ui-workspace ui-graphic-controls${editing?' lt-memory-editor':''}" data-ui-theme="${surfaceTheme(container)}" data-memory-type="${memoryType}" aria-label="兰台本末"><header class="lt-header ui-header${editing?' ui-header--centered':''}${selecting?' lt-header--selection':editing?'':' lt-header--root'}">${editing?icon('back',rootView==='timeline'?'返回时间线':'返回列表','back')+'<h1 class="ui-page-title">编辑记忆</h1>'+icon('close','关闭兰台本末','close'):selecting?'<h1 class="ui-page-title">选择事件记忆</h1>'+icon('close','关闭兰台本末','close'):`<div class="lt-root-top">${rootTitle('memory')}${icon('close','关闭兰台本末','close')}</div><nav class="ui-tablist" aria-label="记忆类型">${availability().cumulative?`<button type="button" class="ui-button lt-type" data-action="cumulative-type" ${memoryType==='cumulative'?'aria-current="page"':''}>古法总结</button>`:''}${availability().event?`<button type="button" class="ui-button lt-type" data-action="event-type" ${memoryType==='event'?'aria-current="page"':''}>事件记忆</button>`:''}</nav>`}</header><main class="lt-main ui-main${editing?'':' lt-main--root'}" tabindex="-1"><p class="lt-error" role="alert" id="lt-error" ${state.error?'':'hidden'}>${escape(state.error)}</p>${!availability()[memoryType]?'':memoryType==='cumulative'?'':editing?editor():state.root?(selecting?selectionList():list()):'<p class="lt-meta">正在读取记忆</p>'}</main><p class="lt-saved lt-status" role="status" id="lt-saved" hidden></p><footer class="lt-footer${editing?' ui-action-footer':''}"><p class="lt-status" role="status" id="lt-status"></p>${memoryType==='cumulative'?'<div id="lt-cumulative-footer"></div>':''}${editing?`<div class="lt-editor-actions"><button type="button" class="ui-button ui-button--primary" data-action="save" ${state.pending?'disabled':''}>${state.pending?'保存中…':'保存'}</button>${operationButton('editor-menu','操作')}</div>`:selecting?bulkFooter():`${mainNavigation({policy:availability(),current:'memory'})}`}</footer></section>`);
+    const eventList=memoryType==='event'&&!editing&&availability().event;
+    replacePageMarkup(container,closed?'<button type="button" class="ui-button ui-button--secondary" data-action="open">打开兰台本末</button>':`<section class="lantai ui-workspace ui-graphic-controls${editing?' lt-memory-editor':''}" data-ui-theme="${surfaceTheme(container)}" data-memory-type="${memoryType}"${eventList?` data-memory-view="${rootView}"`: ''} aria-label="兰台本末"><header class="lt-header ui-header${editing?' ui-header--centered':''}${selecting?' lt-header--selection':editing?'':' lt-header--root'}">${editing?icon('back',rootView==='timeline'?'返回时间线':'返回列表','back')+'<h1 class="ui-page-title">编辑记忆</h1>'+icon('close','关闭兰台本末','close'):selecting?'<h1 class="ui-page-title">选择事件记忆</h1>'+icon('close','关闭兰台本末','close'):`<div class="lt-root-top">${rootTitle('memory')}${icon('close','关闭兰台本末','close')}</div><nav class="ui-tablist" aria-label="记忆类型">${availability().cumulative?`<button type="button" class="ui-button lt-type" data-action="cumulative-type" ${memoryType==='cumulative'?'aria-current="page"':''}>古法总结</button>`:''}${availability().event?`<button type="button" class="ui-button lt-type" data-action="event-type" ${memoryType==='event'?'aria-current="page"':''}>事件记忆</button>`:''}</nav>`}</header><main class="lt-main ui-main${editing?'':' lt-main--root'}" tabindex="-1"><p class="lt-error" role="alert" id="lt-error" ${state.error?'':'hidden'}>${escape(state.error)}</p>${!availability()[memoryType]?'':memoryType==='cumulative'?'':editing?editor():state.root?(selecting?selectionList():list()):'<p class="lt-meta">正在读取记忆</p>'}</main><p class="lt-saved lt-status" role="status" id="lt-saved" hidden></p><footer class="lt-footer${editing?' ui-action-footer':''}"><p class="lt-status" role="status" id="lt-status"></p>${memoryType==='cumulative'?'<div id="lt-cumulative-footer"></div>':''}${eventList?pagingFooter():''}${editing?`<div class="lt-editor-actions"><button type="button" class="ui-button ui-button--primary" data-action="save" ${state.pending?'disabled':''}>${state.pending?'保存中…':'保存'}</button>${operationButton('editor-menu','操作')}</div>`:selecting?bulkFooter():`${mainNavigation({policy:availability(),current:'memory'})}`}</footer></section>`);
     if(memoryType==='cumulative'&&availability().cumulative&&!closed){mountCumulativeRoot();return;}
+    if(eventList){updateMemoryTotal();refreshTagFold();updatePaging(visibleMemories().length);}
     if(selecting)updateSelection();
     if(!editing&&!closed&&$('.lt-main')) $('.lt-main').scrollTop=rootScroll[rootView];
     if(focus) (editing?$('#lt-title'):closed?$('[data-action=open]'):$('.lt-main'))?.focus();
@@ -339,26 +475,34 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
         }
         case 'recover-undo':{const frozen=confirmation,root=await management.recover();if(root&&!disposed&&confirmation===frozen){state.root=root;session.leave();confirmation=null;management.back();render();showSaved('已读取实际结果');}else{state.error='保存结果仍待确认，请恢复连接后重新读取。';updateError();}break;}
 
+        case 'memory-sort':if(!confirmation&&!state.pending){descending=!descending;turnPage(0);}break;
+        case 'memory-first':turnPage(0);break;
+        case 'memory-prev':turnPage(page-1);break;
+        case 'memory-next':turnPage(page+1);break;
+        case 'memory-last':turnPage(pageCount(visibleMemories().length)-1);break;
+        case 'memory-jump':if($('[data-memory-floor]')?.dataset.composing!=='true')jumpToFloor();break;
         case 'multi':rootScroll[rootView]=$('.lt-main').scrollTop;rootView='list';multi=true;selected.clear();searchOpen=false;filterOpen=false;browserHistory?.replaceState({view:rootView,lantai:'list'},'','#memory');render();break;
         case 'select-all':if(state.pending)break;selected=new Set(visibleMemories().map(event=>event.id));updateSelection();break;
         case 'clear-selection':if(state.pending)break;selected.clear();updateSelection();break;
-        case 'exit-selection':if(state.pending)break;resetSelection();render();break;
+        case 'exit-selection':if(state.pending)break;rootScroll.list=$('.lt-main').scrollTop;resetSelection();render();break;
         case 'bulk-resident':case 'bulk-trigger':{
           if(state.pending||!selected.size)break;rootScroll[rootView]=$('.lt-main').scrollTop;clearSaved();const notice=noticeTicket;const work=session.setModeMany([...selected],target.dataset.action==='bulk-resident'?'resident':'trigger');updateSelection();
-          try{const result=await work;if(result.applied&&!disposed&&multi&&notice===noticeTicket){pruneSelection();render({focus:false});if(result.changed)showSaved();}}catch{if(!disposed)updateError();}finally{if(!disposed)updateSelection();}break;
+          updatePaging(visibleMemories().length);
+          try{const result=await work;if(result.applied&&!disposed&&multi&&notice===noticeTicket){pruneSelection();render({focus:false});if(result.changed)showSaved();}}catch{if(!disposed)updateError();}finally{if(!disposed){updateSelection();updatePaging(visibleMemories().length);}}break;
         }
         case 'list': case 'timeline': {
           if(rootView===target.dataset.action)break;
           const main=$('.lt-main'),list=$('#lt-memory-list');
           rootScroll[rootView]=main.scrollTop;rootView=target.dataset.action;
+          $('[data-memory-view]').dataset.memoryView=rootView;
           list.classList.toggle('lt-timeline',rootView==='timeline');
           list.setAttribute('aria-label',`事件记忆${rootView==='timeline'?'时间线':'列表'}`);
           for(const control of container.querySelectorAll('.lt-view-switch [data-action]'))control.setAttribute('aria-pressed',String(control.dataset.action===rootView));
           updateCollection();main.scrollTop=rootScroll[rootView];
           browserHistory?.replaceState({view:rootView,lantai:'list'},'','#memory');break;
         }
-        case 'search': searchOpen=!searchOpen;if(searchOpen){filterOpen=false;filterMode='all';filterWords='all';}updateCollection();(searchOpen?$('[data-query]'):$('.lt-list-icons [data-action=search]'))?.focus();break;
-        case 'filter': filterOpen=!filterOpen;if(filterOpen){searchOpen=false;query='';}updateCollection();break;
+        case 'search': searchOpen=!searchOpen;if(searchOpen){filterOpen=false;if(hasFilters())resetPage();filterMode='all';filterWords='all';}updateCollection();(searchOpen?$('[data-query]'):$('.lt-list-icons [data-action=search]'))?.focus();break;
+        case 'filter': filterOpen=!filterOpen;if(filterOpen){searchOpen=false;if(hasQuery())resetPage();query='';}updateCollection();break;
         case 'new': rootScroll[rootView]=$('.lt-main').scrollTop;session.edit();openTerm=null;browserHistory?.pushState({view:rootView,lantai:'new'},'','#editor');render();break;
         case 'back': if(confirmation){cancelDelete();break;}session.leave();browserHistory?.pushState({view:rootView,lantai:'list'},'','#memory');await route(null);break;
         case 'close': if(managementVisible)management.setScroll($('.lt-main')?.scrollTop??0);managementVisible=false;resetQuery();session.close();browserHistory?.replaceState({view:rootView,lantai:'closed'},'','#closed');render();onClose();break;
@@ -384,9 +528,16 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
       if(field.dataset.managementEntry)$(`[data-management-add="${field.dataset.managementEntry}"]`).hidden=!field.value.trim();
       return;
     }
+    if(field.hasAttribute('data-memory-floor')){floorInput=field.value;return;}
     if(field.dataset.select){if(!multi||state.pending)return;field.checked?selected.add(field.dataset.select):selected.delete(field.dataset.select);updateSelection();return;}
-    if(field.hasAttribute('data-query')){const changed=query!==field.value;query=field.value;if(changed&&!event.isComposing&&field.dataset.composing!=='true')updateCollection();return;}
-    if(field.dataset.filter){if(!field.checked)return;if(field.dataset.filter==='filterMode')filterMode=field.value;else filterWords=field.value;updateCollection();return;}
+    if(field.hasAttribute('data-query')){const changed=query!==field.value;query=field.value;if(changed){resetPage();if(!event.isComposing&&field.dataset.composing!=='true')updateCollection();}return;}
+    if(field.dataset.filter){
+      if(!field.checked)return;
+      const previous=field.dataset.filter==='filterMode'?filterMode:filterWords;
+      if(previous===field.value)return;
+      if(field.dataset.filter==='filterMode')filterMode=field.value;else filterWords=field.value;
+      resetPage();updateCollection();return;
+    }
     if(field.dataset.entry){$(`[data-add="${field.dataset.entry}"]`).disabled=!field.value.trim();return;}
     if(field.dataset.locationField){
       if(event.isComposing||field.dataset.composing==='true')return;
@@ -403,14 +554,14 @@ export function mountMemoryApp(container, repository, { history: browserHistory 
       else if(field.dataset.termAlias){draft.detailWords.find(term=>term.id===field.dataset.termAlias).aliases=String(field.value).split(/[,，]/u).map(alias=>alias.trim()).filter(Boolean);}
     });if(field.dataset.termWord){const head=container.querySelector(`[data-term="${field.dataset.termWord}"]`);if(head)head.textContent=field.value;}updateError();if($('#lt-status'))$('#lt-status').textContent='';
   };
-  const keydown=event=>{if(event.defaultPrevented)return;if(event.key==='Escape'){if(memoryType==='cumulative'){if(event.isComposing||event.target.dataset.composing==='true')return;const value=cumulativeController.inspect();if(value.restore){event.preventDefault();event.stopPropagation();cumulativeController.cancelRestore();return;}if(value.editDraft){event.preventDefault();event.stopPropagation();cumulativeController.cancelEdit();return;}}if(event.isComposing||event.target.dataset.composing==='true')return;if(managementVisible){event.preventDefault();event.stopPropagation();management.setScroll($('.lt-main')?.scrollTop??0);void returnManagement();return;}if(confirmation){event.preventDefault();event.stopPropagation();cancelDelete();return;}if($('#lt-operation-menu')){event.preventDefault();event.stopPropagation();const control=$('[aria-controls=lt-operation-menu][aria-expanded=true]');$('#lt-operation-menu').remove();control?.setAttribute('aria-expanded','false');control?.focus();return;}event.preventDefault();event.stopPropagation();resetQuery();session.close();browserHistory?.replaceState({view:rootView,lantai:'closed'},'','#closed');render();onClose();}else if(event.key==='Enter'&&event.target.dataset.indexEntry&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();addIndexWords(event.target);}else if(event.key==='Enter'&&event.target.dataset.managementEntry&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();addManagementWords(event.target.dataset.managementEntry);}else if(event.key==='Enter'&&event.target.dataset.entry&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();addWords(event.target.dataset.entry);}};
+  const keydown=event=>{if(event.defaultPrevented)return;if(event.key==='Escape'){if(memoryType==='cumulative'){if(event.isComposing||event.target.dataset.composing==='true')return;const value=cumulativeController.inspect();if(value.restore){event.preventDefault();event.stopPropagation();cumulativeController.cancelRestore();return;}if(value.editDraft){event.preventDefault();event.stopPropagation();cumulativeController.cancelEdit();return;}}if(event.isComposing||event.target.dataset.composing==='true')return;if(managementVisible){event.preventDefault();event.stopPropagation();management.setScroll($('.lt-main')?.scrollTop??0);void returnManagement();return;}if(confirmation){event.preventDefault();event.stopPropagation();cancelDelete();return;}if($('#lt-operation-menu')){event.preventDefault();event.stopPropagation();const control=$('[aria-controls=lt-operation-menu][aria-expanded=true]');$('#lt-operation-menu').remove();control?.setAttribute('aria-expanded','false');control?.focus();return;}event.preventDefault();event.stopPropagation();resetQuery();session.close();browserHistory?.replaceState({view:rootView,lantai:'closed'},'','#closed');render();onClose();}else if(event.key==='Enter'&&event.target.hasAttribute('data-memory-floor')&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();jumpToFloor();}else if(event.key==='Enter'&&event.target.dataset.indexEntry&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();addIndexWords(event.target);}else if(event.key==='Enter'&&event.target.dataset.managementEntry&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();addManagementWords(event.target.dataset.managementEntry);}else if(event.key==='Enter'&&event.target.dataset.entry&&!event.isComposing&&event.target.dataset.composing!=='true'){event.preventDefault();addWords(event.target.dataset.entry);}};
   const blur=event=>{if(event.target.dataset.managementEntry&&event.relatedTarget?.closest('[data-management-add],[data-action=mgmt-review]')==null)addManagementWords(event.target.dataset.managementEntry);if(event.target.dataset.entry)addWords(event.target.dataset.entry);};
   const compositionStart=event=>{event.target.dataset.composing='true';};
-  const compositionEnd=event=>{delete event.target.dataset.composing;if(event.target.hasAttribute('data-query')){query=event.target.value;updateCollection();}else if(event.target.dataset.locationField)inputEvent({target:event.target,isComposing:false});};
+  const compositionEnd=event=>{delete event.target.dataset.composing;if(event.target.hasAttribute('data-query')){query=event.target.value;updateCollection();}else if(event.target.hasAttribute('data-memory-floor'))floorInput=event.target.value;else if(event.target.dataset.locationField)inputEvent({target:event.target,isComposing:false});};
   const pop=event=>{if(managementVisible){management.setScroll($('.lt-main')?.scrollTop??0);void returnManagement();return;}if(state.route==='list'&&$('.lt-main'))rootScroll[rootView]=$('.lt-main').scrollTop;if(['list','timeline'].includes(event.state?.view))rootView=event.state.view;if(event.state?.lantai==='closed'){resetQuery();session.close();render();}else route(event.state?.lantai==='list'?null:event.state?.lantai);};
   container.addEventListener('click',click);container.addEventListener('input',inputEvent);container.addEventListener('change',inputEvent);container.addEventListener('keydown',keydown);container.addEventListener('focusout',blur);container.addEventListener('compositionstart',compositionStart);container.addEventListener('compositionend',compositionEnd);browserWindow?.addEventListener('popstate',pop);
   const submit=event=>event.preventDefault();container.addEventListener('submit',submit);
   browserHistory?.replaceState({view:rootView,lantai:'list'},'','#memory');
   const ready=(memoryType==='cumulative'?openCumulativeRoot():Promise.resolve()).then(()=>route(null)).then(()=>{if(memoryType==='event'&&!disposed&&management.resumeCurrent()){managementVisible=true;renderManagement(true);}});
-  return { session,ready,management,async refreshAvailability(){if(!availability()[memoryType]&&(availability().event||availability().cumulative))return setMemoryType(availability().event?'event':'cumulative');render({focus:false});},memoryType:()=>memoryType,setMemoryType,suspendCumulative(){cumulativeSuspended=true;cumulativeRoot?.dispose();cumulativeRoot=null;},resumeCumulative(){cumulativeSuspended=false;render({focus:false});}, isManagementTask(taskId){return managementVisible&&management.inspect()?.taskId===taskId;}, showManagementTask(taskId){const cumulative=cumulativeController?.inspect();if(memoryType==='cumulative'&&(cumulative?.editDraft||cumulative?.restore||cumulative?.busy||cumulative?.reloadInvalidated))return false;if(disposed||state.pending||confirmation||container.querySelector('[data-composing=true]')||state.route==='editor')return false;const active=container.getRootNode().activeElement;if(active?.matches('input,textarea,select'))return false;if(managementVisible)return management.inspect()?.taskId===taskId;if(!management.resume(taskId))return false;managementVisible=true;renderManagement(true);return true;}, async rebind(){if(memoryType!=='cumulative'){clearSaved();noticeTicket++;}if(memoryType==='cumulative'){if(cumulativeController.inspect().reloadInvalidated)return;await openCumulativeRoot();if(!disposed&&!cumulativeSuspended&&!cumulativeRoot)render({focus:false});return;}const previous=state.target;bindQueryScope();await session.rebind();if(!disposed){if(managementVisible){renderManagement();return;}if(confirmation&&!sameTarget(previous,state.target)){clearOperations();render();}else{updateError();updateCollection();}}}, async refresh(){managementVisible=false;management.back();openTerm=null;rootScroll={list:0,timeline:0};await route(null);browserHistory?.replaceState({view:rootView,lantai:'list'},'','#memory');}, dispose(){if(disposed)return;disposed=true;unsubscribeCumulative?.();cumulativeRoot?.dispose();cumulativeRoot=null;if(managementVisible)management.setScroll($('.lt-main')?.scrollTop??0);unsubscribeManagement();clearOperations();session.close();clearSaved();noticeTicket++;container.removeEventListener('submit',submit);container.replaceChildren();container.removeEventListener('click',click);container.removeEventListener('input',inputEvent);container.removeEventListener('change',inputEvent);container.removeEventListener('keydown',keydown);container.removeEventListener('focusout',blur);container.removeEventListener('compositionstart',compositionStart);container.removeEventListener('compositionend',compositionEnd);browserWindow?.removeEventListener('popstate',pop);} };
+  return { session,ready,management,async refreshAvailability(){if(!availability()[memoryType]&&(availability().event||availability().cumulative))return setMemoryType(availability().event?'event':'cumulative');render({focus:false});},memoryType:()=>memoryType,setMemoryType,suspendCumulative(){cumulativeSuspended=true;cumulativeRoot?.dispose();cumulativeRoot=null;},resumeCumulative(){cumulativeSuspended=false;render({focus:false});}, isManagementTask(taskId){return managementVisible&&management.inspect()?.taskId===taskId;}, showManagementTask(taskId){const cumulative=cumulativeController?.inspect();if(memoryType==='cumulative'&&(cumulative?.editDraft||cumulative?.restore||cumulative?.busy||cumulative?.reloadInvalidated))return false;if(disposed||state.pending||confirmation||container.querySelector('[data-composing=true]')||state.route==='editor')return false;const active=container.getRootNode().activeElement;if(active?.matches('input,textarea,select'))return false;if(managementVisible)return management.inspect()?.taskId===taskId;if(!management.resume(taskId))return false;managementVisible=true;renderManagement(true);return true;}, async rebind(){if(memoryType!=='cumulative'){clearSaved();noticeTicket++;}if(memoryType==='cumulative'){if(cumulativeController.inspect().reloadInvalidated)return;await openCumulativeRoot();if(!disposed&&!cumulativeSuspended&&!cumulativeRoot)render({focus:false});return;}const previous=state.target;const changed=bindQueryScope();if(changed){managementVisible=false;management.back();await route(null);return;}await session.rebind();if(!disposed){if(managementVisible){renderManagement();return;}if(confirmation&&!sameTarget(previous,state.target)){clearOperations();render();}else{updateError();updateCollection();}}}, async refresh(){managementVisible=false;management.back();openTerm=null;rootScroll={list:0,timeline:0};await route(null);browserHistory?.replaceState({view:rootView,lantai:'list'},'','#memory');}, dispose(){if(disposed)return;disposed=true;disposeTagFold?.();disposeTagFold=null;unsubscribeCumulative?.();cumulativeRoot?.dispose();cumulativeRoot=null;if(managementVisible)management.setScroll($('.lt-main')?.scrollTop??0);unsubscribeManagement();clearOperations();session.close();clearSaved();noticeTicket++;container.removeEventListener('submit',submit);container.replaceChildren();container.removeEventListener('click',click);container.removeEventListener('input',inputEvent);container.removeEventListener('change',inputEvent);container.removeEventListener('keydown',keydown);container.removeEventListener('focusout',blur);container.removeEventListener('compositionstart',compositionStart);container.removeEventListener('compositionend',compositionEnd);browserWindow?.removeEventListener('popstate',pop);} };
 }
