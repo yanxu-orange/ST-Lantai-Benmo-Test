@@ -1,6 +1,6 @@
 import { ensureBookThemeFont } from './styles/book-font.js';
 import { DEFAULT_THEME, normalizeTheme, resolveStyleAssets } from './styles/theme.js';
-import { BASE_STYLE_ENTRIES, SHARED_STYLE_ENTRIES, SNOW_ERMINE_STYLE_ENTRIES, SPRING_STYLE_ENTRIES, BOOK_THEME_STYLE_ENTRIES } from './styles/style-entries.js';
+import { BASE_STYLE_ENTRIES, SHARED_STYLE_ENTRIES, SNOW_ERMINE_STYLE_ENTRIES, SPRING_STYLE_ENTRIES, ADDITIONAL_THEME_STYLE_ENTRIES } from './styles/style-entries.js';
 
 // This foreground confirmation shares the existing component/theme styles, but
 // owns only its compact placement. It never reads or writes memory data.
@@ -62,7 +62,7 @@ function createStyleLoader(request,document) {
     const entries = [...BASE_STYLE_ENTRIES.slice(0,2),...SHARED_STYLE_ENTRIES];
     if (theme === 'snow-ermine') entries.push(...SNOW_ERMINE_STYLE_ENTRIES);
     if (theme === 'spring') entries.push(...SPRING_STYLE_ENTRIES);
-    if (Object.hasOwn(BOOK_THEME_STYLE_ENTRIES,theme)) entries.push(...BOOK_THEME_STYLE_ENTRIES[theme]);
+    if (Object.hasOwn(ADDITIONAL_THEME_STYLE_ENTRIES,theme)) entries.push(...ADDITIONAL_THEME_STYLE_ENTRIES[theme]);
     const [parts] = await Promise.all([Promise.all(entries.map(load)),ensureBookThemeFont(document,theme)]);
     return parts.join('\n');
   };

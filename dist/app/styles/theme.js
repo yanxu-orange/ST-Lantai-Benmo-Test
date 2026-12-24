@@ -5,6 +5,7 @@ export const THEMES = Object.freeze([
   Object.freeze({ id: 'snow-ermine', label: '雪山白鼬' }),
   Object.freeze({ id: 'paper-letter', label: '纸间来信' }),
   Object.freeze({ id: 'purple-glow', label: '紫色微光' }),
+  Object.freeze({ id: 'jinghai-night', label: '京海雪夜' }),
 ]);
 export const isTheme = value => THEMES.some(theme => theme.id === value);
 export const normalizeTheme = value => isTheme(value) ? value : DEFAULT_THEME;

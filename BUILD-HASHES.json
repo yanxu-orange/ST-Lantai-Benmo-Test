@@ -175,6 +175,11 @@
     "sha256": "218f3fbbdf3e642e0788bc3685f9ca0dcc4914386835581997eed1815d5cea42"
   },
   {
+    "path": "dist/app/jinghai-night/theme.css",
+    "bytes": 9721,
+    "sha256": "5541295e4f2696575651b292a178e84b159ac668df3d54231785c3c574a666bd"
+  },
+  {
     "path": "dist/app/lantai-theme.css",
     "bytes": 967,
     "sha256": "5ae7811d48399f0bc2a72e28d9f8bd641496c506c798055d06e2ae88cdc062f9"
@@ -386,8 +391,8 @@
   },
   {
     "path": "dist/app/shared-ui/surface-stability.css",
-    "bytes": 1644,
-    "sha256": "3eb6bf4fe364236437550349951bc307a520739e927e8760d611ee589f8e8e9c"
+    "bytes": 2325,
+    "sha256": "6625e3f10729122e26d6a525c44e6d719c4aee89e22c2ffd0f4d984442c1d1e5"
   },
   {
     "path": "dist/app/snow-ermine/appearance-tokens.css",
@@ -466,8 +471,8 @@
   },
   {
     "path": "dist/app/source-deletion-dialog.js",
-    "bytes": 15191,
-    "sha256": "f76692fd47c0cd4b267e757e6412c3e7b03225145bf3bdb311ad06eb0f65d888"
+    "bytes": 15209,
+    "sha256": "f66db815f4ebe2ce7b2a0bea698bfdabdfb16fb3b56940ce3380189d38a15014"
   },
   {
     "path": "dist/app/spring/appearance-tokens.css",
@@ -621,8 +626,8 @@
   },
   {
     "path": "dist/app/styles/style-entries.js",
-    "bytes": 4794,
-    "sha256": "4688b8af1adc7a9bb007f90634c69ef0b4514e954c779c584b3ae09c03922074"
+    "bytes": 5240,
+    "sha256": "033f4d3a987559cc042e4d8d5dec2e9a672091f038735b524e9308886a65fd3e"
   },
   {
     "path": "dist/app/styles/style-text-reader.js",
@@ -631,8 +636,8 @@
   },
   {
     "path": "dist/app/styles/theme.js",
-    "bytes": 1848,
-    "sha256": "6f5aa6b60599fdd9f111b98f061300a7934abf5361946308e90cad1fa59c8533"
+    "bytes": 1913,
+    "sha256": "fddedc5f37f8152e9858eec7308af9881740a6740955b820fb4032cce99b3e05"
   },
   {
     "path": "dist/app/summary-controller.js",
@@ -712,7 +717,7 @@
   {
     "path": "dist/app/version.js",
     "bytes": 50,
-    "sha256": "be831bb1d5810ff1325bf83717d19f631245718dc173884eaac88e3853436333"
+    "sha256": "6e4fc382b6964ebe1a34a415ff25892f4d5ca01f888d28119d8bc04bdd76acd7"
   },
   {
     "path": "dist/app/workshop-controller.js",
@@ -1390,6 +1395,11 @@
     "sha256": "e37e03495a18f3727855c42f7b04a4e4efe1a5da913941a5d67b281f67943316"
   },
   {
+    "path": "dist/platform/sillytavern/jinghai-wallpaper.js",
+    "bytes": 4364,
+    "sha256": "24c088199d745d49a6e362ba5593483a072f1acee40d3cd7e0569d1c605ebf58"
+  },
+  {
     "path": "dist/platform/sillytavern/latest-source-metadata.js",
     "bytes": 1629,
     "sha256": "3b188492ec0508d31cc6478e43e30ab2178126fe16b247b910887172d1b36922"
@@ -1436,8 +1446,8 @@
   },
   {
     "path": "dist/platform/sillytavern/memory-host.js",
-    "bytes": 104833,
-    "sha256": "60b16945a9ef859c5745019fbb97446945640b2467f89ed4504df90fec583e75"
+    "bytes": 105319,
+    "sha256": "5bb8865ef5c9cf222a5c48734873fd219cb4756400667cc5efc72f66544320b3"
   },
   {
     "path": "dist/platform/sillytavern/memory-shell-style.js",
@@ -1752,6 +1762,6 @@
   {
     "path": "manifest.json",
     "bytes": 419,
-    "sha256": "ad1a969888a8fdae4b73b90910613ad1c9e4f08087c3afb69eba7a06ebef5424"
+    "sha256": "de36ee312d611745da2a18a4561da8e737d4dc16b75f90b5f0ee97cd097a2e4d"
   }
 ]

@@ -87,6 +87,17 @@ export const BOOK_THEME_STYLE_ENTRIES=Object.freeze({
   'purple-glow':PURPLE_GLOW_STYLE_ENTRIES,
 });
 
+const JINGHAI_NIGHT_THEME_STYLE=entry('shared','../jinghai-night/theme.css');
+export const JINGHAI_NIGHT_STYLE_ENTRIES=Object.freeze([
+  JINGHAI_NIGHT_THEME_STYLE,
+  ...APPEARANCE_FORMAT_STYLE_ENTRIES,
+  ...SURFACE_STABILITY_STYLE_ENTRIES,
+]);
+export const ADDITIONAL_THEME_STYLE_ENTRIES=Object.freeze({
+  ...BOOK_THEME_STYLE_ENTRIES,
+  'jinghai-night':JINGHAI_NIGHT_STYLE_ENTRIES,
+});
+
 // Embedded briefings share theme tokens/components without workspace or host placement.
 export const BRIEFING_BASE_STYLE_ENTRIES=Object.freeze([entry('supplier','../../vendor/plugin-ui-system/web.css'),entry('shared','../lantai-theme.css'),entry('shared','../shared-ui/candidate.web.css'),entry('shared','../shared-ui/briefing.css'),entry('shared','../shared-ui/select-menu.css')]);
-export const BRIEFING_THEME_STYLE_ENTRIES=Object.freeze({spring:Object.freeze([entry('shared','../spring/theme.css')]),'snow-ermine':Object.freeze([entry('shared','../snow-ermine/theme.css')]),'paper-letter':Object.freeze([entry('shared','../book-themes/tokens.css')]),'purple-glow':Object.freeze([entry('shared','../book-themes/tokens.css')])});
+export const BRIEFING_THEME_STYLE_ENTRIES=Object.freeze({spring:Object.freeze([entry('shared','../spring/theme.css')]),'snow-ermine':Object.freeze([entry('shared','../snow-ermine/theme.css')]),'paper-letter':Object.freeze([entry('shared','../book-themes/tokens.css')]),'purple-glow':Object.freeze([entry('shared','../book-themes/tokens.css')]),'jinghai-night':Object.freeze([JINGHAI_NIGHT_THEME_STYLE])});

@@ -69,12 +69,13 @@ import {mountCumulativeView} from '../../app/cumulative-view.js';
 import {createCumulativeSettingsController} from '../../app/cumulative-settings-controller.js';
 import {mountCumulativeSettingsView} from '../../app/cumulative-settings-view.js';
 import '../../app/shared-ui/compact-group-candidate.js';
-import {BASE_STYLE_ENTRIES,SHARED_STYLE_ENTRIES,SNOW_ERMINE_STYLE_ENTRIES,SPRING_STYLE_ENTRIES,BOOK_THEME_STYLE_ENTRIES,BRIEFING_BASE_STYLE_ENTRIES,BRIEFING_THEME_STYLE_ENTRIES} from '../../app/styles/style-entries.js';
+import {BASE_STYLE_ENTRIES,SHARED_STYLE_ENTRIES,SNOW_ERMINE_STYLE_ENTRIES,SPRING_STYLE_ENTRIES,ADDITIONAL_THEME_STYLE_ENTRIES,BRIEFING_BASE_STYLE_ENTRIES,BRIEFING_THEME_STYLE_ENTRIES} from '../../app/styles/style-entries.js';
 
 import { DEFAULT_THEME, applyTheme, resolveStyleAssets } from '../../app/styles/theme.js';
 import {createPersistentDecoration} from '../../app/persistent-decoration.js';
 import { createAppearanceAdapter } from './appearance-adapter.js';
 import { createAppearanceSession } from '../../app/appearance-session.js';
+import {followJinghaiWallpaper} from './jinghai-wallpaper.js';
 
 // A shared manager includes independently gated feature owners. Ask the
 // existing services whether they own a task; absence of cumulative data is not
@@ -111,14 +112,19 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     interfaceDiagnosticTarget=null;return false;
   }
   const generationBrowseReleases=[];
-  const bookStylesByTheme = new Map();
+  const additionalStylesByTheme = new Map();
   const storybarTheme=mountStorybarTheme({document:doc});
   const appearanceAdapter = createAppearanceAdapter({ getContext, fetchImpl: request, ...appearanceOptions });
   let initialPanelTheme = null;
+  let releaseJinghaiWallpaper;
+  function stopJinghaiWallpaper() {
+    releaseJinghaiWallpaper?.();
+    releaseJinghaiWallpaper = undefined;
+  }
   function preparePanelTheme(theme) {
     if (theme === 'snow-ermine') return snowStyles();
     if (theme === 'spring') return springStyles();
-    return bookStyles(theme);
+    return additionalStyles(theme);
   }
   const appearance = createAppearanceSession({ adapter: appearanceAdapter, prepareTheme: preparePanelTheme, canSave: () => {
     try { if(controls?.inspect().busy)return false;if (apiSession && !['ready','saved'].includes(apiSession.inspect().status)) return false; runtime.settings.getEpoch(); return true; } catch { return false; }
@@ -302,6 +308,7 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     let cleanupError;
     const cleanup = action => { try { action(); } catch (error) { cleanupError ??= error; } };
     try {
+      cleanup(stopJinghaiWallpaper);
       ticket++;pageRequest++;hostReloadSequence++;openingTicket=null;
       cleanup(()=>benmoController?.cancelLoad());
       settingsRootView?.dispose();settingsRootView=null;settingsOpen=false;
@@ -319,7 +326,7 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
       benmoNavigation=null;memoryReadProof=null;cleanup(()=>timeController?.dispose());timeController=null;timeTarget=null;
       const currentApp=app;app=null;cleanup(()=>currentApp?.dispose());
       const currentObserver=sharedObserver;sharedObserver=null;sharedStyle=null;snowStyle=null;springStyle=null;
-      for (const bundle of bookStylesByTheme.values()) bundle.style=null;
+      for (const bundle of additionalStylesByTheme.values()) bundle.style=null;
       cleanup(()=>currentObserver?.disconnect());
       cleanup(()=>decoration?.dispose());decoration=null;
       cleanup(()=>selectMenus?.dispose());selectMenus=null;
@@ -822,7 +829,7 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     // presentation roles without making their business lifecycle theme-aware.
     if (theme === 'spring') return css + '\n' + (await springStyles()).replaceAll(':host([data-ui-theme="spring"])', ':host');
     if (theme === 'snow-ermine') return css + '\n' + (await snowStyles()).replaceAll(':host([data-ui-theme="snow-ermine"])', ':host');
-    if (Object.hasOwn(BOOK_THEME_STYLE_ENTRIES,theme)) return css + '\n' + (await bookStyles(theme)).replaceAll(`:host([data-ui-theme="${theme}"])`, ':host');
+    if (Object.hasOwn(ADDITIONAL_THEME_STYLE_ENTRIES,theme)) return css + '\n' + (await additionalStyles(theme)).replaceAll(`:host([data-ui-theme="${theme}"])`, ':host');
     return css;
   }
   async function styles() {
@@ -941,13 +948,13 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     });
     return springStylePromise;
   }
-  async function bookStyles(theme) {
+  async function additionalStyles(theme) {
     // The font has display:swap and owns its own retry. Decoration cannot hold
     // the selected theme, loading shell or business readiness hostage.
     void ensureBookThemeFont(doc,theme);
-    let bundle = bookStylesByTheme.get(theme);
-    if (!bundle) { bundle = {promise:null,css:null,style:null};bookStylesByTheme.set(theme,bundle); }
-    if (!bundle.promise) bundle.promise = Promise.all(BOOK_THEME_STYLE_ENTRIES[theme].map(async ({url}) => {
+    let bundle = additionalStylesByTheme.get(theme);
+    if (!bundle) { bundle = {promise:null,css:null,style:null};additionalStylesByTheme.set(theme,bundle); }
+    if (!bundle.promise) bundle.promise = Promise.all(ADDITIONAL_THEME_STYLE_ENTRIES[theme].map(async ({url}) => {
       return resolveStyleAssets(await styleText.read(url),url).replace(/:root\b/g,':host');
     })).then(parts => { bundle.css = parts.join('\n');return bundle.css; }).catch(() => {
       bundle.promise = null;
@@ -956,10 +963,12 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
     return bundle.promise;
   }
   function syncAppearance() {
-    if (!panel || !sharedStyle) return;
+    if (!panel || !sharedStyle || closing || disposed) return;
     const requested = appearance.inspect().previewTheme ?? initialPanelTheme ?? appearance.inspect().theme;
-    const theme = requested === 'spring' && springCss ? 'spring' : requested === 'snow-ermine' && snowCss ? 'snow-ermine' : bookStylesByTheme.get(requested)?.css ? requested : DEFAULT_THEME;
+    const theme = requested === 'spring' && springCss ? 'spring' : requested === 'snow-ermine' && snowCss ? 'snow-ermine' : additionalStylesByTheme.get(requested)?.css ? requested : DEFAULT_THEME;
     if(panel.getAttribute('data-ui-theme')!==theme)panel.setAttribute('data-ui-theme', theme);
+    if (theme === 'jinghai-night') releaseJinghaiWallpaper ??= followJinghaiWallpaper(panel, Observer);
+    else stopJinghaiWallpaper();
     applyTheme(content, theme);
     let active = false;
     for (const page of [memoryContent,summaryContent,benmoContent,settingsContent]) {
@@ -981,15 +990,15 @@ export function createMemoryHost({ document: doc = globalThis.document, getConte
       springStyle = doc.createElement('style'); springStyle.textContent = springCss; panel.shadowRoot.append(springStyle);
     }
     if(springStyle){const springMedia=theme==='spring'?'all':'not all';if(springStyle.media!==springMedia)springStyle.media=springMedia;}
-    for (const [identity,bundle] of bookStylesByTheme) {
+    for (const [identity,bundle] of additionalStylesByTheme) {
       if (theme === identity && bundle.css && !bundle.style) {
         bundle.style = doc.createElement('style');bundle.style.textContent = bundle.css;panel.shadowRoot.append(bundle.style);
       }
-      if (bundle.style) { const bookMedia=theme===identity?'all':'not all';if(bundle.style.media!==bookMedia)bundle.style.media=bookMedia; }
+      if (bundle.style) { const themeMedia=theme===identity?'all':'not all';if(bundle.style.media!==themeMedia)bundle.style.media=themeMedia; }
     }
     if (active && typeof globalThis.getComputedStyle === 'function') globalThis.UICompactGroupCandidate.sync(panel.shadowRoot);
     const visiblePage=[settingsContent,benmoContent,summaryContent,memoryContent].find(page=>page&&!page.hidden&&page.querySelector('.lantai'));
-    const themeReady=theme==='spring'?!!springStyle:theme==='snow-ermine'?!!snowStyle:!!bookStylesByTheme.get(theme)?.style;
+    const themeReady=theme==='spring'?!!springStyle:theme==='snow-ermine'?!!snowStyle:!!additionalStylesByTheme.get(theme)?.style;
     if(themeReady)decoration?.sync(visiblePage?.querySelector('.lantai'));
   }
   function errorView(error) {

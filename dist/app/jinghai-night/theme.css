@@ -1,0 +1,268 @@
+/* 京海雪夜 · 兰台共享界面的色彩和材质映射 */
+[data-ui-theme="jinghai-night"],
+:host([data-ui-theme="jinghai-night"]) {
+  color-scheme: dark;
+  --lt-jinghai-glass: rgba(23, 29, 44, .45);
+  --lt-jinghai-edge: #e2f4ffb8;
+  --lt-jinghai-light: inset 1px 1px 2px #ffffff61, inset -1px -1px 3px #75b9d347;
+  --lt-jinghai-gold: #efddc4;
+  --lt-jinghai-bar: #11223bb3;
+
+  --ui-color-canvas: #182f48;
+  --ui-color-workspace: #15263e8c;
+  --ui-color-surface-base: var(--lt-jinghai-glass);
+  --ui-color-surface-subtle: #20375599;
+  --ui-color-surface-raised: #15263e;
+  --ui-color-text-primary: #fbfcff;
+  --ui-color-text-secondary: #e2eaf3;
+  --ui-color-text-meta: #d9eeff;
+  --ui-color-text-disabled: #aebdce;
+  --ui-color-border-subtle: #d5eaff42;
+  --ui-color-border-default: #d5eaff70;
+  --ui-color-border-strong: var(--lt-jinghai-edge);
+
+  --ui-color-field-background: #12273ed9;
+  --ui-color-field-border: #d5eaff80;
+  --ui-color-field-placeholder: var(--ui-color-text-secondary);
+  --ui-color-field-focus: #c4e9ff;
+  --ui-color-field-invalid-border: #ffaea7;
+  --ui-color-feedback-error-text: #ffd3cf;
+  --ui-color-action-primary-background: #324c67;
+  --ui-color-action-primary-text: var(--lt-jinghai-gold);
+  --ui-color-action-secondary-background: #13283f88;
+  --ui-color-action-secondary-text: var(--ui-color-text-primary);
+  --ui-color-action-tertiary-text: var(--ui-color-text-meta);
+
+  --ui-color-selected-background: #d6eaff24;
+  --ui-color-selected-text: var(--lt-jinghai-gold);
+  --ui-color-selected-border: #efddc4ae;
+  --ui-color-active-background: var(--ui-color-selected-background);
+  --ui-color-active-text: var(--ui-color-selected-text);
+  --ui-color-danger-text: #ffd3cf;
+  --ui-color-danger-background: #542e3e;
+  --ui-color-warning-text: #ffebc7;
+  --ui-color-warning-background: #503d31;
+  --ui-color-success-text: #c7f4de;
+  --ui-color-success-background: #22463f;
+  --ui-color-info-text: #d6eeff;
+  --ui-color-info-background: #203b55;
+  --ui-color-disabled-background: #233449;
+  --ui-color-pressed-overlay: #d6eaff1f;
+  --ui-color-focus-ring: #c4e9ff;
+  --ui-color-scrim: #071122ad;
+  --ui-color-glass-background: var(--lt-jinghai-glass);
+  --ui-color-glass-border: var(--lt-jinghai-edge);
+  --ui-material-solid-background: var(--ui-color-surface-base);
+  --ui-material-glass-background: var(--ui-color-glass-background);
+  --ui-material-glass-border: var(--ui-color-glass-border);
+
+  --ui-shape-surface-radius: 0;
+  --ui-shape-control-radius: 0;
+  --ui-shape-overlay-radius: 0;
+  --ui-shape-selection-radius: 0;
+  --ui-shape-badge-radius: 0;
+  --ui-elevation-low-shadow: none;
+  --ui-elevation-medium-shadow: 0 8px 24px #0711234a;
+  --ui-elevation-high-shadow: 0 8px 48px #0711234a;
+  --ui-type-reading-family: var(--ui-type-ui-family);
+  --ui-type-reading-body-size: .9375rem;
+  --ui-type-reading-body-line: 1.8;
+
+  --lt-tag-neutral-background: var(--ui-color-surface-subtle);
+  --lt-tag-event-bg: #4b3934ad;
+  --lt-tag-event-ink: #ffebc7;
+  --lt-tag-event-border: var(--ui-color-selected-border);
+  --lt-tag-detail-bg: var(--lt-tag-neutral-background);
+  --lt-tag-detail-ink: var(--ui-color-text-meta);
+  --lt-tag-detail-border: var(--ui-color-border-subtle);
+}
+
+/* The workspace has its own opaque base under the borrowed host wallpaper.
+   The selector excludes shadow hosts used by message cards and inline actions. */
+:host(lantai-benmo-host[data-ui-theme="jinghai-night"]),
+body[data-ui-theme="jinghai-night"] {
+  background-color: var(--ui-color-canvas);
+  background-image: var(--lt-jinghai-image, none),
+    linear-gradient(var(--lt-jinghai-color, #182f48), var(--lt-jinghai-color, #182f48));
+  background-size: var(--lt-jinghai-size, cover), cover;
+  background-position: var(--lt-jinghai-position, center), center;
+  background-repeat: var(--lt-jinghai-repeat, no-repeat), no-repeat;
+  background-attachment: var(--lt-jinghai-attachment, scroll), scroll;
+}
+
+.lantai.ui-workspace[data-ui-theme="jinghai-night"] {
+  background-image: linear-gradient(128deg, #bed9f127, #182f4859 68%, #d6edff1c);
+  border: 1px solid var(--ui-color-border-default);
+  box-shadow: var(--ui-elevation-high-shadow);
+}
+
+.lantai.ui-workspace[data-ui-theme="jinghai-night"]:not([data-host-paint-delegated]),
+:host(lantai-benmo-host[data-ui-theme="jinghai-night"]) [data-host-decoration] {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(.lt-header, .lt-footer, .lt-footer:has(nav)) {
+  background: var(--lt-jinghai-bar);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(.lt-root-top, .lt-header--root nav, .lt-main) {
+  background: transparent;
+}
+
+.lantai[data-ui-theme="jinghai-night"][data-memory-type] {
+  --lt-memory-card-border: var(--lt-jinghai-edge);
+  --lt-memory-card-shadow: var(--lt-jinghai-light);
+  --lt-memory-card-inline: 14px;
+  --lt-memory-card-block: 13px;
+  --lt-memory-card-selected-surface: #324c67dc;
+}
+
+.lantai[data-ui-theme="jinghai-night"][data-memory-type] .lt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--lt-memory-card-block) var(--lt-memory-card-inline);
+  gap: var(--ui-space-control);
+}
+
+.lantai[data-ui-theme="jinghai-night"] .lt-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lantai[data-ui-theme="jinghai-night"] .lt-card-head .ui-meta-time {
+  flex-basis: 100%;
+  white-space: normal;
+  font-size: .75rem;
+}
+
+.lantai[data-ui-theme="jinghai-night"][data-memory-type] .lt-row .lt-title {
+  color: var(--lt-jinghai-gold);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.lantai[data-ui-theme="jinghai-night"][data-memory-type] .lt-row .lt-copy {
+  line-height: 1.8;
+  white-space: pre-line;
+  -webkit-line-clamp: 4;
+}
+
+.lantai[data-ui-theme="jinghai-night"] .lt-work-actions .ui-button {
+  border-color: var(--ui-color-border-default);
+  background: var(--ui-color-action-secondary-background);
+}
+
+@media (max-width: 380px) {
+  .lantai[data-ui-theme="jinghai-night"][data-memory-type] .lt-work-actions {
+    gap: 4px;
+  }
+  .lantai[data-ui-theme="jinghai-night"][data-memory-type] .lt-work-actions > button.ui-button {
+    font-size: .75rem;
+    padding-inline: 1px;
+  }
+  .lantai[data-ui-theme="jinghai-night"] :is(.lt-work-actions, .ui-bottom-nav, .ui-tablist) .ui-button {
+    padding-inline: 2px;
+    min-inline-size: 0;
+  }
+}
+
+.lantai[data-ui-theme="jinghai-night"] a {
+  color: var(--ui-color-text-meta);
+}
+
+.lantai[data-ui-theme="jinghai-night"][data-memory-type] .lt-view-switch > button {
+  padding-inline: 4px;
+}
+
+.lantai[data-ui-theme="jinghai-night"] .lt-row {
+  background: var(--lt-jinghai-glass);
+  border-color: var(--lt-jinghai-edge);
+  box-shadow: var(--lt-jinghai-light);
+}
+
+.lantai[data-ui-theme="jinghai-night"] .lt-row[data-selected="true"] {
+  border-color: var(--ui-color-selected-border);
+  box-shadow: var(--lt-jinghai-light), inset 0 0 0 1px var(--ui-color-selected-border);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(.lt-copy, .lt-title, .ui-page-title) {
+  text-shadow: 0 1px 3px #071428b0;
+}
+
+.lantai[data-ui-theme="jinghai-night"] .lt-icon {
+  filter: brightness(0) invert(1);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(.ui-button, .ui-icon-button, .ui-segment, .ui-nav-item):is(
+  [aria-current="page"], [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]
+):enabled {
+  color: var(--ui-color-selected-text);
+  background: var(--ui-color-selected-background);
+  box-shadow: inset 0 0 0 1px var(--ui-color-selected-border);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(.ui-button, .ui-icon-button)[aria-pressed="true"] .lt-icon {
+  filter: brightness(0) saturate(100%) invert(90%) sepia(22%) saturate(410%) hue-rotate(328deg);
+}
+
+.lantai[data-ui-theme="jinghai-night"] .ui-tag {
+  border: 1px solid var(--ui-color-border-subtle);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--ui-color-selected-text);
+}
+
+[data-ui-theme="jinghai-night"]:is(.ui-dialog, .ui-select-popup[popover]),
+[data-ui-theme="jinghai-night"] :is(.ui-dialog, .ui-reader, .wk-dialog-box, .time-confirm, .lt-source-deletion),
+:host([data-ui-theme="jinghai-night"]) :is(.ui-dialog, .ui-reader) {
+  color: var(--ui-color-text-primary);
+  background: var(--ui-color-surface-raised);
+  border-color: var(--lt-jinghai-edge);
+  box-shadow: var(--lt-jinghai-light), var(--ui-elevation-medium-shadow);
+}
+
+.lantai[data-ui-theme="jinghai-night"] :is(.wk-dialog, .lt-overlay) {
+  background: var(--ui-color-scrim);
+}
+
+/* Embedded cards keep their normal placement and local, wallpaper-free paint. */
+:host([data-ui-theme="jinghai-night"]) .ui-briefing {
+  color: var(--ui-color-text-primary);
+  background: #172639ed;
+  border-color: var(--lt-jinghai-edge);
+  box-shadow: var(--lt-jinghai-light);
+}
+
+:host([data-ui-theme="jinghai-night"]) .ui-briefing > summary {
+  background: var(--lt-jinghai-bar);
+}
+
+@media (forced-colors: active) {
+  :host(lantai-benmo-host[data-ui-theme="jinghai-night"]),
+  body[data-ui-theme="jinghai-night"],
+  .lantai.ui-workspace[data-ui-theme="jinghai-night"] {
+    background-image: none;
+  }
+
+  .lantai.ui-workspace[data-ui-theme="jinghai-night"]:not([data-host-paint-delegated]),
+  :host(lantai-benmo-host[data-ui-theme="jinghai-night"]) [data-host-decoration] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .lantai[data-ui-theme="jinghai-night"] .lt-icon {
+    filter: none;
+  }
+
+  .lantai[data-ui-theme="jinghai-night"] :is(.ui-button, .ui-icon-button, .ui-segment, .ui-nav-item):is(
+    [aria-current="page"], [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]
+  ):enabled {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

@@ -22,6 +22,24 @@
   background-size: cover;
   background-repeat: no-repeat;
 }
+/* Keep the existing scrollbar widths and gutters while hiding their paint. */
+.lantai.ui-workspace,
+.lantai.ui-workspace :is(.lt-main, *) {
+  scrollbar-color: transparent transparent;
+}
+@supports not (scrollbar-color: transparent transparent) {
+  .lantai.ui-workspace::-webkit-scrollbar,
+  .lantai.ui-workspace :is(.lt-main, *)::-webkit-scrollbar,
+  .lantai.ui-workspace :is(.lt-main, *)::-webkit-scrollbar-thumb,
+  .lantai.ui-workspace :is(.lt-main, *)::-webkit-scrollbar-track,
+  .lantai.ui-workspace :is(.lt-main, *)::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
 @media (forced-colors: active) {
   .lantai.ui-workspace[data-ui-theme="snow-ermine"] .lt-root-top { background-image: none; }
+  .lantai.ui-workspace,
+  .lantai.ui-workspace :is(.lt-main, *) {
+    scrollbar-color: auto;
+  }
 }
